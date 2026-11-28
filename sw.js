@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'obs-tts-v63';
+const CACHE_VERSION = 'obs-tts-v64';
 const CACHE_ASSETS = [
   './',
   './index.html',
@@ -33,6 +33,9 @@ self.addEventListener('fetch', event => {
     return;
   }
   if (event.request.method !== 'GET') return;
+  // v64: 外のAPI（VOICEVOX・Google など）には一切手を出さない。
+  //   以前は通信失敗時に index.html を返してしまい、音声の代わりにHTMLを受け取って再生が止まっていた。
+  if (url.origin !== self.location.origin) return;
 
   // HTMLナビゲーション（index.html）は network-first。
   //   → 新バージョンを開いた時点でキャッシュも更新される。オフライン時のみキャッシュへフォールバック。

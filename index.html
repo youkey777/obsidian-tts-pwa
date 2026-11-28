@@ -377,7 +377,7 @@
     .settings-group { display: flex; flex-direction: column; gap: 6px; }
     .settings-label { font-size: 13px; color: var(--muted); font-weight: 500; }
     .settings-hint { font-size: 11px; color: var(--muted); opacity: 0.75; line-height: 1.5; }
-    #cloud-api-key {
+    .key-input {
       background: var(--elevated);
       color: var(--text);
       border: 1px solid rgba(124,58,237,0.35);
@@ -387,8 +387,11 @@
       font-family: monospace;
       width: 100%;
     }
-    #cloud-api-key::placeholder { color: var(--muted); opacity: 0.6; }
-    #cloud-voice-select, #openai-voice-select, #tts-provider-select {
+    .key-input::placeholder { color: var(--muted); opacity: 0.6; }
+    .settings-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); }
+    .settings-card-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    #key-test-result { font-size: 12px; line-height: 1.7; white-space: pre-line; }
+    .opt-select, #cloud-voice-select, #openai-voice-select, #tts-provider-select {
       background: var(--elevated);
       color: var(--text);
       border: 1px solid rgba(124,58,237,0.35);
@@ -396,6 +399,9 @@
       padding: 8px 10px;
       font-size: 13px;
       width: 100%;
+    }
+    #btn-test-key, #btn-reload-app {
+      color: white; border: none; border-radius: 10px; padding: 11px; font-size: 14px; cursor: pointer;
     }
     #btn-save-settings {
       background: var(--accent);
@@ -464,7 +470,7 @@
 <div id="app">
 
   <div id="header">
-    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v63</span>
+    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v64</span>
     <span id="note-title">共有またはテキストを貼り付けて開始</span>
     <button id="btn-clear" title="クリア" style="display:none; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#94a3b8; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0;">クリア</button>
   </div>
@@ -480,7 +486,7 @@
       <span class="fallback-icon">⚠️</span>
       <div class="fallback-body">
         <strong>VOICEVOXは本日の上限に達しました</strong>
-        <span>Google Cloud TTS（Neural2）で代替読み上げ中です。2時間ごとにVOICEVOXへの復帰を試みます。</span><br>
+        <span>予備の声で読み上げを続けています。2時間ごとにVOICEVOXへの復帰を試みます。</span><br>
         <small id="voicevox-fallback-date"></small>
       </div>
     </div>
@@ -508,23 +514,20 @@
 
   <div id="settings-panel">
     <div class="settings-group">
-      <div class="settings-label">TTSプロバイダー</div>
+      <div class="settings-label">いつも使う声</div>
       <select id="tts-provider-select">
-        <option value="voicevox">VOICEVOX（ずんだもん等・完全無料・推奨）</option>
-        <option value="openai">OpenAI TTS（自然・レート制限なし・有料）</option>
-        <option value="gemini">Gemini TTS（Google・無料・10回/分制限）</option>
+        <option value="voicevox">VOICEVOX（ずんだもん等・無料）</option>
+        <option value="google">Google 自然な声（Chirp 3 HD・月100万字まで無料）</option>
+        <option value="gemini">Gemini（無料枠は1日数回だけ）</option>
+        <option value="openai">OpenAI（有料）</option>
       </select>
-      <div class="settings-hint" id="provider-hint-voicevox">su-shiki.com の無料VOICEVOXホスティングAPI。ずんだもん・四国めたん等のアニメ声が使えます。1日1000万ポイント（約1000文字×数百回分）無料。</div>
-      <div class="settings-hint" id="provider-hint-openai" style="display:none;">platform.openai.com で取得。tts-1 モデル使用。1,000文字あたり約22円。リクエスト制限なし。</div>
-      <div class="settings-hint" id="provider-hint-gemini" style="display:none;">Google AI Studio（ai.google.dev）で無料取得。無料枠は10リクエスト/分。長文では制限に当たる場合あり。</div>
+      <div class="settings-hint">うまく声が取れないときは自動で「選んだ声 → VOICEVOX → Google → スマホ本体の声」の順に切り替えて、読み上げを止めません。</div>
     </div>
-    <div class="settings-group">
-      <div class="settings-label" id="api-key-label">VOICEVOX APIキー（su-shiki）</div>
-      <input type="password" id="cloud-api-key" placeholder="S7d-...（未入力 = デバイス音声）" autocomplete="off">
-    </div>
-    <div class="settings-group" id="voicevox-voice-group">
-      <div class="settings-label">キャラクター（VOICEVOX）</div>
-      <select id="voicevox-speaker-select">
+
+    <div class="settings-card" id="voicevox-card">
+      <div class="settings-card-title">🎭 VOICEVOX</div>
+      <input type="password" id="voicevox-key" class="key-input" placeholder="su-shiki のAPIキー（空欄なら使わない）" autocomplete="off">
+      <select id="voicevox-speaker-select" class="opt-select">
         <option value="3">ずんだもん（ノーマル）</option>
         <option value="1">ずんだもん（あまあま）</option>
         <option value="7">ずんだもん（ツンツン）</option>
@@ -538,46 +541,49 @@
         <option value="13">青山龍星（ノーマル）</option>
         <option value="14">冥鳴ひまり（ノーマル）</option>
       </select>
+      <div class="settings-hint">su-shiki.com の無料API。1日のポイント上限に届くと、2時間お休みして予備の声に切り替えます。</div>
     </div>
-    <div class="settings-group" id="google-fallback-group" style="display:none;">
-      <div class="settings-label">フォールバック: Google Cloud TTS Neural2 APIキー</div>
-      <input type="password" id="google-tts-key" placeholder="AIzaSy...（未設定時はフォールバックなし）" autocomplete="off"
-        style="background:var(--elevated); color:var(--text); border:1px solid rgba(124,58,237,0.35); border-radius:8px; padding:10px 12px; font-size:13px; font-family:monospace; width:100%;">
-      <div class="settings-hint">VOICEVOXの1日ポイント上限（毎朝9時リセット）に達したとき自動で切り替えます。Google Cloud TTS Neural2。無料100万文字/月。翌朝9時以降は再びVOICEVOXを優先します。</div>
-      <div class="settings-label" style="margin-top:8px;">Neural2 音声</div>
-      <select id="google-tts-voice-select"
-        style="background:var(--elevated); color:var(--text); border:1px solid rgba(124,58,237,0.35); border-radius:8px; padding:8px 10px; font-size:13px; width:100%;">
-        <option value="ja-JP-Neural2-B">ja-JP-Neural2-B（女性・推奨）</option>
-        <option value="ja-JP-Neural2-C">ja-JP-Neural2-C（男性）</option>
-        <option value="ja-JP-Neural2-D">ja-JP-Neural2-D（男性・低音）</option>
+
+    <div class="settings-card" id="google-card">
+      <div class="settings-card-title">🤖 Google 自然な声</div>
+      <input type="password" id="google-tts-key" class="key-input" placeholder="AIzaSy...（Cloud Text-to-Speech のキー・空欄なら使わない）" autocomplete="off">
+      <select id="google-tts-voice-select" class="opt-select"></select>
+      <div class="settings-hint">Chirp 3 HD は人が話すような自然な声で、Neural2 と同じく月100万字まで無料。この端末で数えて95万字に届いたら、お金がかからないよう自動で使うのをやめます（翌月1日に戻ります）。</div>
+    </div>
+
+    <div class="settings-card" id="gemini-card" style="display:none;">
+      <div class="settings-card-title">✨ Gemini</div>
+      <input type="password" id="gemini-key" class="key-input" placeholder="AIzaSy... または AQ.（AI Studio のキー）" autocomplete="off">
+      <select id="cloud-voice-select">
+        <option value="Kore">Kore（女性・落ち着き）</option>
+        <option value="Aoede">Aoede（女性・明るい）</option>
+        <option value="Leda">Leda（女性・やわらか）</option>
+        <option value="Zephyr">Zephyr（女性・さわやか）</option>
+        <option value="Puck">Puck（男性・活発）</option>
+        <option value="Charon">Charon（男性・深み）</option>
+        <option value="Fenrir">Fenrir（男性・力強い）</option>
+        <option value="Orus">Orus（男性・低音）</option>
       </select>
+      <div class="settings-hint">無料枠は1日数回だけなので、長いノートの途中で上限に当たると自動でVOICEVOX・Googleに切り替わります。</div>
     </div>
-    <div class="settings-group" id="openai-voice-group" style="display:none;">
-      <div class="settings-label">音声の種類（OpenAI）</div>
+
+    <div class="settings-card" id="openai-card" style="display:none;">
+      <div class="settings-card-title">💳 OpenAI（有料）</div>
+      <input type="password" id="openai-key" class="key-input" placeholder="sk-proj-..." autocomplete="off">
       <select id="openai-voice-select">
-        <option value="nova">nova（女性・明るい・推奨）</option>
+        <option value="nova">nova（女性・明るい）</option>
         <option value="shimmer">shimmer（女性・やわらか）</option>
         <option value="alloy">alloy（中性）</option>
         <option value="echo">echo（男性）</option>
         <option value="fable">fable（男性・温かみ）</option>
         <option value="onyx">onyx（男性・低音）</option>
       </select>
+      <div class="settings-hint">1,000文字あたり約2〜3円かかります。</div>
     </div>
-    <div class="settings-group" id="gemini-voice-group" style="display:none;">
-      <div class="settings-label">音声の種類（Gemini）</div>
-      <select id="cloud-voice-select">
-        <option value="Kore">Kore（女性・落ち着き）</option>
-        <option value="Aoede">Aoede（女性・明るい）</option>
-        <option value="Leda">Leda（女性・やわらか）</option>
-        <option value="Zephyr">Zephyr（中性・さわやか）</option>
-        <option value="Puck">Puck（男性・活発）</option>
-        <option value="Charon">Charon（男性・深み）</option>
-        <option value="Fenrir">Fenrir（男性・力強い）</option>
-        <option value="Orus">Orus（男性・低音）</option>
-      </select>
-    </div>
+
     <button id="btn-save-settings">保存して適用</button>
-    <button id="btn-test-key" style="background:#1e3a5f; margin-top:6px;">APIキーをテスト</button>
+    <button id="btn-test-key" style="background:#1e3a5f; margin-top:6px;">入れたキーを全部テスト</button>
+    <div id="key-test-result"></div>
     <button id="btn-reload-app" style="background:#374151; margin-top:6px;">🔄 アプリを再読み込み（キャッシュ更新）</button>
     <div id="cloud-status"></div>
     <div id="char-usage-display" style="margin-top:12px; padding:10px; background:#1a1a2e; border-radius:8px; font-size:13px; color:#94a3b8;"></div>
@@ -869,6 +875,78 @@ function logPlaybackEvent(message) {
 // ============================================================
 // TTS ENGINE
 // ============================================================
+// ------------------------------------------------------------
+// v64: 声の取り出し口（プロバイダ）の定義
+//   読み上げが止まらないよう「選んだ声 → VOICEVOX → Google → 端末の声」の順で自動切替する。
+//   Gemini / OpenAI は無料枠が小さい・有料なので、予備には使わない（選んだときだけ使う）。
+// ------------------------------------------------------------
+const PROVIDER_LABEL = { voicevox: 'VOICEVOX', google: 'Google', gemini: 'Gemini', openai: 'OpenAI' };
+const FALLBACK_PROVIDERS = ['voicevox', 'google'];
+const VOICEVOX_SPEAKERS = [
+  ['3', 'ずんだもん（ノーマル）'], ['1', 'ずんだもん（あまあま）'],
+  ['7', 'ずんだもん（ツンツン）'], ['5', 'ずんだもん（セクシー）'],
+  ['2', '四国めたん（ノーマル）'], ['0', '四国めたん（あまあま）'],
+  ['6', '四国めたん（ツンツン）'], ['8', '春日部つむぎ（ノーマル）'],
+  ['10', '雨晴はう（ノーマル）'], ['11', '波音リツ（ノーマル）'],
+  ['13', '青山龍星（ノーマル）'], ['14', '冥鳴ひまり（ノーマル）'],
+];
+const GOOGLE_VOICES = [
+  ['ja-JP-Chirp3-HD-Aoede', 'Aoede（女性・明るい・おすすめ）'],
+  ['ja-JP-Chirp3-HD-Kore', 'Kore（女性・落ち着き）'],
+  ['ja-JP-Chirp3-HD-Leda', 'Leda（女性・やわらか）'],
+  ['ja-JP-Chirp3-HD-Despina', 'Despina（女性・なめらか）'],
+  ['ja-JP-Chirp3-HD-Puck', 'Puck（男性・明るい）'],
+  ['ja-JP-Chirp3-HD-Charon', 'Charon（男性・落ち着き）'],
+  ['ja-JP-Chirp3-HD-Orus', 'Orus（男性・低め）'],
+  ['ja-JP-Neural2-B', 'Neural2-B（女性・前の声）'],
+  ['ja-JP-Neural2-C', 'Neural2-C（男性・前の声）'],
+  ['ja-JP-Neural2-D', 'Neural2-D（男性・低音・前の声）'],
+];
+const NEURAL2_TO_CHIRP = {
+  'ja-JP-Neural2-B': 'ja-JP-Chirp3-HD-Aoede',
+  'ja-JP-Neural2-C': 'ja-JP-Chirp3-HD-Charon',
+  'ja-JP-Neural2-D': 'ja-JP-Chirp3-HD-Orus',
+};
+const CHIRP_TO_NEURAL2 = voice => /-(Puck|Charon|Orus|Fenrir|Iapetus|Algenib|Algieba|Alnilam|Achird|Enceladus|Rasalgethi|Sadachbia|Sadaltager|Schedar|Umbriel|Zubenelgenubi)$/.test(voice)
+  ? 'ja-JP-Neural2-C' : 'ja-JP-Neural2-B';
+const GOOGLE_FREE_LIMIT = 1000000;   // Chirp 3 HD / Neural2 の無料枠（月・文字）
+const GOOGLE_SAFE_LIMIT = 950000;    // 端末ごとの数え漏れに備えて手前で止める
+const GEMINI_TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview'];
+const VOICEVOX_HOSTS = ['https://api.su-shiki.com', 'https://deprecatedapis.tts.quest'];
+const COOLDOWN_MS = {
+  quota: { voicevox: 2 * 3600e3, google: 15 * 60e3, gemini: 3 * 3600e3, openai: 3600e3 },
+  temporary: 2 * 60e3,
+};
+const REQUEST_TIMEOUT_MS = 25000;
+
+// kind: 'quota'（上限）/ 'auth'（キー不正）/ 'temporary'（通信・混雑）/ 'bad'（この文だけ失敗）/ 'exhausted'（全部だめ）
+class TTSError extends Error {
+  constructor(message, kind = 'temporary') { super(message); this.name = 'TTSError'; this.kind = kind; }
+}
+
+function bytesToB64(bytes) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+
+function abortableSleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
+    const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function httpErrorKind(status) {
+  if (status === 401 || status === 403) return 'auth';
+  if (status === 429) return 'quota';
+  if (status >= 500 || status === 408) return 'temporary';
+  return 'bad';
+}
+
 class TTSEngine {
   constructor() {
     this.segments = [];
@@ -880,12 +958,16 @@ class TTSEngine {
     this.onSegmentChange = null;
     this.onEnd = null;
     this.onWaiting = null;
+    this.onProviderChange = null;
     this._voices = [];
-    this._cloudKey = '';
-    this._cloudVoice = 'Kore';
     this._ttsProvider = 'voicevox';
-    this._openaiVoice = 'nova';
-    this._voicevoxSpeaker = '3';
+    this._keys = { voicevox: '', google: '', gemini: '', openai: '' };
+    this._voiceOf = { voicevox: '3', google: 'ja-JP-Chirp3-HD-Aoede', gemini: 'Kore', openai: 'nova' };
+    this._disabledThisSession = new Set();
+    this._notified = new Set();
+    this._chirpUnavailable = false;
+    this._deviceFallback = false;
+    this.lastProvider = '';
     this._audioCache = new Map();
     this._inFlight = new Map();
     this._controllers = new Set();
@@ -905,20 +987,22 @@ class TTSEngine {
     this._contentGenerationId = 0;
     this._playToken = 0;
     this._sharedAudioCtx = null;
-    this._googleTTSKey = '';
-    this._googleTTSVoice = 'ja-JP-Neural2-B';
-    this._voicevoxDailyFailed = false;
-    this._voicevoxFailedAt = 0;
-    this._googleTTSSwitchNotified = false;
-    // v43: 手動エンジン切替（'voicevox' = 通常+自動フォールバック / 'google-tts' = Google TTS強制）
-    this._ttsEngine = localStorage.getItem('obs-tts-engine') || 'voicevox';
-    localStorage.removeItem('obs-tts-voicevox-failed-date'); // v39移行: 旧日付ベースキーを削除
-    const _vvFailedAt = parseInt(localStorage.getItem('obs-tts-voicevox-failed-at') || '0');
-    if (_vvFailedAt) {
-      this._voicevoxDailyFailed = true;
-      this._voicevoxFailedAt = _vvFailedAt;
+    this._cooldownUntil = {};
+    try { this._cooldownUntil = JSON.parse(localStorage.getItem('obs-tts-cooldown') || '{}') || {}; } catch {}
+    // v39〜v63 の「VOICEVOX上限到達時刻」を新しい形へ移す
+    const oldFailedAt = parseInt(localStorage.getItem('obs-tts-voicevox-failed-at') || '0', 10);
+    if (oldFailedAt) {
+      this._cooldownUntil.voicevox = oldFailedAt + COOLDOWN_MS.quota.voicevox;
+      localStorage.removeItem('obs-tts-voicevox-failed-at');
+      this._saveCooldown();
     }
+    localStorage.removeItem('obs-tts-voicevox-failed-date');
     this._initVoices();
+  }
+
+  // 「クラウドの声が使える状態か」。古いコードは _cloudKey の有無で分岐しているので、その名前のまま残す。
+  get _cloudKey() {
+    return (!this._deviceFallback && this._providerChain().length > 0) ? 'on' : '';
   }
 
   // ユーザーアクション内で呼び出し、AudioContextをrunning状態にする（モバイル対応）
@@ -932,21 +1016,83 @@ class TTSEngine {
     }
   }
 
-  setCloudKey(key, voice, provider, openaiVoice, voicevoxSpeaker, googleTTSKey, googleTTSVoice) {
+  // 設定をまとめて反映する（保存ボタン・起動時）
+  configure({ provider, keys, voices }) {
     const before = this._audioSettingsKey();
-    const oldCloudKey = this._cloudKey;
-    const oldGoogleTTSKey = this._googleTTSKey;
-    this._ttsProvider = provider || 'voicevox';
-    this._cloudKey = key || '';
-    if (voice) this._cloudVoice = voice;
-    if (openaiVoice) this._openaiVoice = openaiVoice;
-    if (voicevoxSpeaker) this._voicevoxSpeaker = voicevoxSpeaker;
-    if (googleTTSKey !== undefined) this._googleTTSKey = googleTTSKey || '';
-    if (googleTTSVoice) this._googleTTSVoice = googleTTSVoice;
-    if (before !== this._audioSettingsKey() || oldCloudKey !== this._cloudKey || oldGoogleTTSKey !== this._googleTTSKey) {
+    const beforeChain = this._providerChain().join(',');
+    if (provider) this._ttsProvider = provider;
+    if (keys) {
+      for (const p of Object.keys(this._keys)) {
+        const k = (keys[p] || '').trim();
+        if (this._configured && k !== this._keys[p]) {
+          this._disabledThisSession.delete(p);   // キーを直したら、もう一度試す（起動時の読み込みでは消さない）
+          delete this._cooldownUntil[p];
+        }
+        this._keys[p] = k;
+      }
+      this._saveCooldown();
+    }
+    if (voices) for (const p of Object.keys(voices)) if (voices[p]) this._voiceOf[p] = voices[p];
+    this._configured = true;
+    this._notified.clear();
+    if (this._leaveDeviceVoice()) return;
+    if (before !== this._audioSettingsKey() || beforeChain !== this._providerChain().join(',')) {
       this._touchAudioSettings();
     }
-    if (!key) { this._audioCache.clear(); this._inFlight.clear(); this._fetchedUpTo = -1; }
+  }
+
+  // 本体の声で読んでいる途中に設定・声が変わったら、本体の声を止めてクラウドの声で読み直す
+  _leaveDeviceVoice() {
+    if (!this._deviceFallback) return false;
+    this._deviceFallback = false;
+    if (!this.isPlaying) return false;
+    const idx = this.currentIndex;
+    window.speechSynthesis.cancel();
+    this._cancelAll();
+    this._audioCache.clear();
+    this._settingsGenerationId++;
+    this.isPlaying = false;
+    this.currentIndex = idx;
+    this.play();
+    return true;
+  }
+
+  // プレイヤー画面の「音声」から即時切替
+  setEngine(provider, voiceId) {
+    if (!PROVIDER_LABEL[provider]) return;
+    const before = this._audioSettingsKey();
+    this._ttsProvider = provider;
+    if (voiceId) this._voiceOf[provider] = voiceId;
+    this._notified.clear();
+    if (this._leaveDeviceVoice()) return;
+    if (before !== this._audioSettingsKey()) this._touchAudioSettings();
+  }
+
+  _hasKey(p) { return !!this._keys[p]; }
+
+  // 使う順番。キーが無いもの・キー不正で止めたものは外す。
+  _providerChain() {
+    const order = [this._ttsProvider, ...FALLBACK_PROVIDERS];
+    return order.filter((p, i) => order.indexOf(p) === i && this._hasKey(p) && !this._disabledThisSession.has(p));
+  }
+
+  _saveCooldown() {
+    try { localStorage.setItem('obs-tts-cooldown', JSON.stringify(this._cooldownUntil)); } catch {}
+  }
+
+  _inCooldown(p) {
+    const until = this._cooldownUntil[p] || 0;
+    if (!until) return false;
+    if (Date.now() >= until) {
+      delete this._cooldownUntil[p];
+      this._saveCooldown();
+      return false;
+    }
+    return true;
+  }
+
+  cooldownRemainingMs(p) {
+    return this._inCooldown(p) ? (this._cooldownUntil[p] - Date.now()) : 0;
   }
 
   _abortAll() {
@@ -955,20 +1101,10 @@ class TTSEngine {
     this._inFlight.clear();
   }
 
-  // キャッシュキー: voicevox プロバイダ時は engine + voiceId を含めることで
-  // 手動エンジン切替時に古い音声が再利用されないようにする
+  // キャッシュキー: 予備に回ったときの声も音声の中身を変えるので、全部の声を含める
   _audioSettingsKey() {
-    if (this._ttsProvider === 'openai') {
-      return `openai:${this._openaiVoice || 'nova'}:${this.rate.toFixed(2)}`;
-    }
-    if (this._ttsProvider !== 'voicevox') {
-      return `gemini:${this._cloudVoice || 'Kore'}`;
-    }
-    if (this._ttsEngine === 'google-tts') {
-      return `gtts:${this._googleTTSVoice || 'ja-JP-Neural2-B'}`;
-    }
-    const fallbackState = this._voicevoxDailyFailed ? 'fallback-gtts' : 'voicevox-primary';
-    return `vv:${this._voicevoxSpeaker || '3'}:${this._googleTTSVoice || 'ja-JP-Neural2-B'}:${fallbackState}`;
+    const v = this._voiceOf;
+    return `${this._ttsProvider}:${v[this._ttsProvider]}|vv:${v.voicevox}|g:${v.google}${this._chirpUnavailable ? '-n2' : ''}`;
   }
 
   _cacheKey(text) {
@@ -1007,7 +1143,6 @@ class TTSEngine {
   }
 
   async _fetchCloudAudio(text) {
-    if (this._ttsProvider === 'voicevox' && this._ttsEngine !== 'google-tts') this._isVoicevoxAvailable();
     const key = this._cacheKey(text);
     if (this._audioCache.has(key)) return this._audioCache.get(key);
     if (this._inFlight.has(key)) return this._inFlight.get(key);
@@ -1015,24 +1150,9 @@ class TTSEngine {
     this._controllers.add(controller);
     const promise = (async () => {
       try {
-        const useGoogleTTSDirect = this._ttsProvider === 'voicevox'
-          && this._ttsEngine === 'google-tts'
-          && this._googleTTSKey;
-        const result = this._ttsProvider === 'openai'
-          ? await this._fetchOpenAI(text, controller.signal)
-          : this._ttsProvider === 'voicevox'
-            ? (useGoogleTTSDirect
-                ? await this._fetchGoogleTTS(text, controller.signal)
-                : await this._fetchVoicevoxWithFallback(text, controller.signal))
-            : await this._fetchGemini(text, controller.signal);
-        const finalKey = this._cacheKey(text);
-        this._audioCache.set(finalKey, result);
-        if (finalKey !== key) this._audioCache.delete(key);
-        const actualProvider = useGoogleTTSDirect
-          ? 'google-tts'
-          : ((this._ttsProvider === 'voicevox' && this._voicevoxDailyFailed)
-              ? 'google-tts' : this._ttsProvider);
-        addCloudChars(text.length, actualProvider);
+        const result = await this._synthesizeWithChain(text, controller.signal);
+        this._audioCache.set(key, result);
+        addCloudChars(text.length, result.provider);
         return result;
       } finally {
         this._inFlight.delete(key);
@@ -1043,169 +1163,232 @@ class TTSEngine {
     return promise;
   }
 
-  // v43: プレイヤー画面からのエンジン即時切替
-  setEngine(engine, voiceId) {
-    const before = this._audioSettingsKey();
-    this._ttsEngine = (engine === 'google-tts') ? 'google-tts' : 'voicevox';
-    if (this._ttsEngine === 'google-tts' && voiceId) this._googleTTSVoice = voiceId;
-    if (this._ttsEngine === 'voicevox' && voiceId) this._voicevoxSpeaker = voiceId;
-    localStorage.setItem('obs-tts-engine', this._ttsEngine);
-    if (this._ttsEngine === 'google-tts') {
-      localStorage.setItem('obs-tts-google-tts-voice', this._googleTTSVoice);
-    } else {
-      localStorage.setItem('obs-tts-voicevox-speaker', this._voicevoxSpeaker);
-    }
-    if (before !== this._audioSettingsKey()) this._touchAudioSettings();
-  }
-
-  async _fetchGemini(text, signal) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-tts-preview:generateContent?key=${this._cloudKey}`,
-      {
-        method: 'POST',
-        signal,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text }] }],
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: this._cloudVoice }
-              }
-            }
-          }
-        })
-      }
-    );
-    const data = await res.json();
-    if (data.error) throw new Error(data.error.message);
-    const part = data.candidates?.[0]?.content?.parts?.[0];
-    if (!part?.inlineData?.data) throw new Error('音声データが返ってきませんでした');
-    return { data: part.inlineData.data, mimeType: part.inlineData.mimeType || 'audio/pcm;rate=24000' };
-  }
-
-  async _fetchVoicevox(text, signal) {
-    const params = new URLSearchParams({
-      text,
-      speaker: this._voicevoxSpeaker || '3',
-      key: this._cloudKey
-    });
-    const res = await fetch(`https://api.su-shiki.com/v2/voicevox/audio/?${params}`, { signal });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.errorMessage || `HTTP ${res.status}`);
-    }
-    const arrayBuffer = await res.arrayBuffer();
-    const bytes = new Uint8Array(arrayBuffer);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-    return { data: btoa(binary), mimeType: 'audio/wav' };
-  }
-
-  _isVoicevoxAvailable() {
-    if (!this._voicevoxDailyFailed) return true;
-    const RETRY_INTERVAL = 2 * 3600 * 1000; // 2時間クールダウン
-    if (Date.now() - this._voicevoxFailedAt > RETRY_INTERVAL) {
-      this._voicevoxDailyFailed = false;
-      this._voicevoxFailedAt = 0;
-      this._googleTTSSwitchNotified = false;
-      localStorage.removeItem('obs-tts-voicevox-failed-at');
-      return true;
-    }
-    return false;
-  }
-
-  _markVoicevoxDailyFailed() {
-    const now = Date.now();
-    this._voicevoxDailyFailed = true;
-    this._voicevoxFailedAt = now;
-    localStorage.setItem('obs-tts-voicevox-failed-at', String(now));
-  }
-
-  async _fetchGoogleTTS(text, signal) {
-    const jst = new Date(Date.now() + 9 * 3600000);
-    const month = jst.toISOString().slice(0, 7);
-    const gtStored = JSON.parse(localStorage.getItem('obs-tts-google-tts-char-usage') || '{}');
-    if ((gtStored[month] || 0) >= 1000000) {
-      throw new Error('Google TTSの今月の無料枠（100万文字）を超過しました');
-    }
-    const res = await fetch(
-      `https://texttospeech.googleapis.com/v1/text:synthesize?key=${this._googleTTSKey}`,
-      {
-        method: 'POST',
-        signal,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          input: { text },
-          voice: { languageCode: 'ja-JP', name: this._googleTTSVoice },
-          audioConfig: { audioEncoding: 'MP3' }
-        })
-      }
-    );
-    const data = await res.json();
-    if (data.error) throw new Error(data.error.message);
-    if (!data.audioContent) throw new Error('音声データが返ってきませんでした');
-    return { data: data.audioContent, mimeType: 'audio/mpeg' };
-  }
-
-  async _fetchVoicevoxWithFallback(text, signal) {
-    const wasFailed = this._voicevoxDailyFailed;
-    if (this._isVoicevoxAvailable()) {
-      try {
-        const result = await this._fetchVoicevox(text, signal);
-        if (wasFailed) updateFallbackBanner(); // 復帰成功時にバナーを消す
-        return result;
-      } catch (e) {
-        if (e.message === 'notEnoughPoints' && this._googleTTSKey) {
-          this._markVoicevoxDailyFailed();
-          if (!this._googleTTSSwitchNotified) {
-            this._googleTTSSwitchNotified = true;
-            showToast('⚠ VOICEVOXの今日の上限に達しました。Google TTS に切り替えます', 5000);
-            updateFallbackBanner();
-          }
-          return await this._fetchGoogleTTS(text, signal);
+  // 順番に試す。通信の失敗は1回だけやり直し、だめなら次の声へ。
+  async _synthesizeWithChain(text, signal) {
+    let lastErr = null;
+    for (const p of this._providerChain()) {
+      if (this._inCooldown(p)) continue;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const r = await this._synthOnce(p, text, signal);
+          r.provider = p;
+          this._noteProviderUsed(p);
+          return r;
+        } catch (e) {
+          if (signal?.aborted) throw (e.name === 'AbortError' ? e : new DOMException('Aborted', 'AbortError'));
+          lastErr = e;
+          const kind = e.kind || 'temporary';
+          logPlaybackEvent(`${PROVIDER_LABEL[p]}失敗(${kind}): ${e.message || e}`);
+          if (kind === 'temporary' && attempt === 0) { await abortableSleep(800, signal); continue; }
+          this._handleProviderFailure(p, kind, e);
+          break;
         }
-        throw e;
       }
     }
-    if (!this._googleTTSKey) throw new Error('VOICEVOXの上限中・フォールバックキー未設定');
-    return await this._fetchGoogleTTS(text, signal);
+    throw new TTSError(lastErr ? `使える声がありません（${lastErr.message}）` : '使える声がありません（上限中・キー未設定）', 'exhausted');
   }
 
-  async _fetchOpenAI(text, signal) {
-    const speed = Math.min(4.0, Math.max(0.25, this.rate));
-    const res = await fetch('https://api.openai.com/v1/audio/speech', {
+  _notifyOnce(id, msg, ms = 5000) {
+    if (this._notified.has(id)) return;
+    this._notified.add(id);
+    showToast(msg, ms);
+  }
+
+  _handleProviderFailure(p, kind, e) {
+    const label = PROVIDER_LABEL[p];
+    if (kind === 'quota') {
+      this._cooldownUntil[p] = Date.now() + (COOLDOWN_MS.quota[p] || 3600e3);
+      this._saveCooldown();
+      this._notifyOnce(`quota:${p}`, `⚠ ${label}が上限に達しました。予備の声に切り替えます`);
+    } else if (kind === 'auth') {
+      this._disabledThisSession.add(p);
+      this._notifyOnce(`auth:${p}`, `⚠ ${label}のキーが使えません（設定で確認してください）`, 6000);
+    } else if (kind === 'temporary') {
+      this._cooldownUntil[p] = Date.now() + COOLDOWN_MS.temporary;
+      this._saveCooldown();
+    }
+    updateFallbackBanner();
+  }
+
+  _noteProviderUsed(p) {
+    if (p !== this.lastProvider) {
+      this.lastProvider = p;
+      if (this.onProviderChange) this.onProviderChange(p);
+    }
+    if (p !== this._ttsProvider) {
+      this._notifyOnce(`using:${p}`, `${PROVIDER_LABEL[p]}の声で続けています（予備）`, 3500);
+    }
+    if (p === 'voicevox') updateFallbackBanner();
+  }
+
+  _synthOnce(p, text, signal, override = {}) {
+    const key = override.key ?? this._keys[p];
+    const voice = override.voice ?? this._voiceOf[p];
+    if (!key) return Promise.reject(new TTSError('キー未設定', 'auth'));
+    if (p === 'voicevox') return this._fetchVoicevox(text, signal, key, voice);
+    if (p === 'google') return this._fetchGoogleTTS(text, signal, key, voice, override.skipLimit);
+    if (p === 'gemini') return this._fetchGemini(text, signal, key, voice);
+    if (p === 'openai') return this._fetchOpenAI(text, signal, key, voice);
+    return Promise.reject(new TTSError('不明な声', 'bad'));
+  }
+
+  // 外側の停止（signal）と時間切れの両方で止まる fetch
+  async _fetchWithTimeout(url, opts, signal, ms = REQUEST_TIMEOUT_MS) {
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort();
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    signal?.addEventListener('abort', onAbort, { once: true });
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
+    try {
+      return await fetch(url, { ...opts, signal: ctrl.signal });
+    } catch (e) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      if (timedOut) throw new TTSError('応答がありません（時間切れ）', 'temporary');
+      throw new TTSError('通信できませんでした', 'temporary');
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  async _fetchVoicevox(text, signal, key, speaker) {
+    const params = new URLSearchParams({ text, speaker: speaker || '3', key });
+    let lastErr = null;
+    for (const host of VOICEVOX_HOSTS) {
+      try {
+        const res = await this._fetchWithTimeout(`${host}/v2/voicevox/audio/?${params}`, {}, signal);
+        const type = (res.headers.get('content-type') || '').toLowerCase();
+        if (!res.ok || type.includes('json')) {
+          const err = await res.json().catch(() => ({}));
+          const code = err.errorMessage || `HTTP ${res.status}`;
+          if (code === 'notEnoughPoints') throw new TTSError('今日のポイント上限', 'quota');
+          if (code === 'invalidApiKey') throw new TTSError('キーが正しくありません', 'auth');
+          if (code === 'failed') throw new TTSError('合成に失敗', 'temporary');
+          throw new TTSError(code, res.ok ? 'bad' : httpErrorKind(res.status));
+        }
+        if (type && !type.includes('audio') && !type.includes('octet-stream')) throw new TTSError(`音声ではない返事（${type}）`, 'temporary');
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes.length < 100) throw new TTSError('音声が空でした', 'temporary');
+        return { data: bytesToB64(bytes), mimeType: 'audio/wav' };
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        lastErr = e;
+        if (e.kind !== 'temporary') throw e;   // 上限・キー不正は別の入口でも同じなので次へ回さない
+      }
+    }
+    throw lastErr || new TTSError('VOICEVOXにつながりません', 'temporary');
+  }
+
+  _googleMonthUsage() {
+    try {
+      const stored = JSON.parse(localStorage.getItem('obs-tts-google-tts-char-usage') || '{}');
+      return stored[getMonthKey()] || 0;
+    } catch { return 0; }
+  }
+
+  async _fetchGoogleTTS(text, signal, key, voice, isTest = false) {
+    if (!isTest && this._googleMonthUsage() + text.length > GOOGLE_SAFE_LIMIT) {
+      throw new TTSError('今月の無料枠の安全ライン（95万字）に到達', 'quota');
+    }
+    let name = voice || 'ja-JP-Chirp3-HD-Aoede';
+    if (!isTest && this._chirpUnavailable && name.includes('Chirp3')) name = CHIRP_TO_NEURAL2(name);
+    const call = async voiceName => {
+      const res = await this._fetchWithTimeout(
+        `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            input: { text },
+            voice: { languageCode: 'ja-JP', name: voiceName },
+            audioConfig: { audioEncoding: 'MP3' }
+          })
+        },
+        signal
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        const msg = data.error?.message || `HTTP ${res.status}`;
+        const status = data.error?.code || res.status;
+        let kind = httpErrorKind(status);
+        if (status === 429 && /quota|limit/i.test(msg)) kind = 'quota';
+        if (status === 400 && /API key not valid/i.test(msg)) kind = 'auth';
+        throw Object.assign(new TTSError(msg, kind), { status });
+      }
+      if (!data.audioContent) throw new TTSError('音声データが返ってきませんでした', 'temporary');
+      return { data: data.audioContent, mimeType: 'audio/mpeg', voiceUsed: voiceName };
+    };
+    try {
+      return await call(name);
+    } catch (e) {
+      // Chirp 3 HD がこのキー・地域で使えないときは、前の Neural2 で読み続ける
+      const aboutVoice = /voice|chirp|not supported|does not exist|not available|permission/i.test(e.message)
+        && !/API key not valid|has not been used|is disabled|billing/i.test(e.message);
+      if (name.includes('Chirp3') && [400, 403, 404].includes(e.status) && aboutVoice) {
+        if (isTest) return await call(CHIRP_TO_NEURAL2(name));
+        this._chirpUnavailable = true;
+        this._notifyOnce('chirp-off', '⚠ Chirp 3 HD が使えなかったので、前の Neural2 の声で読みます', 5000);
+        return await call(CHIRP_TO_NEURAL2(name));
+      }
+      throw e;
+    }
+  }
+
+  async _fetchGemini(text, signal, key, voice) {
+    let lastErr = null;
+    for (const model of GEMINI_TTS_MODELS) {
+      const res = await this._fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || 'Kore' } } }
+            }
+          })
+        },
+        signal,
+        45000
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 404) { lastErr = new TTSError(`${model} が見つかりません`, 'bad'); continue; }
+      if (!res.ok || data.error) {
+        const msg = data.error?.message || `HTTP ${res.status}`;
+        throw new TTSError(msg, /RESOURCE_EXHAUSTED|quota|billing|prepay/i.test(msg + (data.error?.status || '')) ? 'quota' : httpErrorKind(res.status));
+      }
+      const part = data.candidates?.[0]?.content?.parts?.find(x => x.inlineData?.data);
+      if (!part) throw new TTSError('音声データが返ってきませんでした', 'temporary');
+      return { data: part.inlineData.data, mimeType: part.inlineData.mimeType || 'audio/pcm;rate=24000' };
+    }
+    throw lastErr || new TTSError('Gemini の読み上げモデルが見つかりません', 'auth');
+  }
+
+  async _fetchOpenAI(text, signal, key, voice) {
+    const res = await this._fetchWithTimeout('https://api.openai.com/v1/audio/speech', {
       method: 'POST',
-      signal,
-      headers: {
-        'Authorization': `Bearer ${this._cloudKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: 'tts-1',
-        input: text,
-        voice: this._openaiVoice || 'nova',
-        speed
-      })
-    });
+      headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'tts-1', input: text, voice: voice || 'nova' })
+    }, signal);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.error?.message || `HTTP ${res.status}`);
+      const msg = err.error?.message || `HTTP ${res.status}`;
+      throw new TTSError(msg, /insufficient_quota/.test(err.error?.code || '') ? 'quota' : httpErrorKind(res.status));
     }
-    const arrayBuffer = await res.arrayBuffer();
-    const bytes = new Uint8Array(arrayBuffer);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-    return { data: btoa(binary), mimeType: 'audio/mpeg' };
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return { data: bytesToB64(bytes), mimeType: 'audio/mpeg' };
   }
 
   _shouldUseContinuousAudio() {
     return isAndroidDevice() && !!this._cloudKey;
   }
 
+  // v64: 速さはどの声でも再生側（playbackRate）でそろえる（予備の声に替わっても速さが変わらない）
   _cloudPlaybackRate() {
-    return this._ttsProvider === 'openai' ? 1 : this.rate;
+    return this.rate;
   }
 
   _restartContinuousAudioFromCurrent() {
@@ -1381,7 +1564,7 @@ class TTSEngine {
       assertFresh();
       if (!targetSampleRate) targetSampleRate = buffer.sampleRate || 24000;
       const mono = this._bufferToMono(buffer, targetSampleRate);
-      const pauseMultiplier = this._ttsProvider === 'openai' ? 1 : this.rate;
+      const pauseMultiplier = this.rate;
       const pauseSec = (this.segmentTypes[i] === 'heading' ? 0.3 : 0.15) * pauseMultiplier;
       items.push({ index: i, mono, pauseSamples: Math.round(pauseSec * targetSampleRate) });
       builtSeconds += mono.length / targetSampleRate + pauseSec;
@@ -1587,6 +1770,10 @@ class TTSEngine {
       logPlaybackEvent(`continuous failed: ${e.message || e}`);
       const fallbackIndex = Math.max(0, Math.min(startIndex, this.segments.length - 1));
       this._clearContinuousAudio();
+      if (e.kind === 'exhausted') {
+        this._switchToDeviceVoice(fallbackIndex, e);
+        return;
+      }
       this.currentIndex = fallbackIndex;
       this.isPlaying = false;
       if (this.onSegmentChange) this.onSegmentChange(-1);
@@ -1670,11 +1857,25 @@ class TTSEngine {
     } catch (e) {
       if (this.onWaiting) this.onWaiting(false);
       if (e.name === 'AbortError') return;
+      if (!this.isPlaying) return;
+      // v64: 声が取れないときは止めずにスマホ本体の声で続ける
+      if (e.kind === 'exhausted') { this._switchToDeviceVoice(idx, e); return; }
       this.isPlaying = false;
       if (this.onSegmentChange) this.onSegmentChange(-1);
-      const msg = e.message || String(e);
-      showToast('⚠ TTS エラー: ' + msg.slice(0, 80), 5000);
+      logPlaybackEvent(`再生エラー: ${e.message || e}`);
+      showToast('⚠ 再生できませんでした: ' + String(e.message || e).slice(0, 60), 5000);
     }
+  }
+
+  _switchToDeviceVoice(idx, err) {
+    logPlaybackEvent(`device voice fallback: ${err?.message || err}`);
+    this._deviceFallback = true;
+    this._playToken++;
+    if (this.onProviderChange) this.onProviderChange('device');
+    this.lastProvider = 'device';
+    showToast('⚠ 声が取れないので、スマホ本体の声で続けます', 5000);
+    this.isPlaying = true;
+    this._speak(Math.max(0, Math.min(idx, this.segments.length - 1)));
   }
 
   _initVoices() {
@@ -1775,6 +1976,7 @@ class TTSEngine {
 
   load(cleanText) {
     this.stop();
+    this._notified.clear();
     this._buildSegments(cleanText);
     this._contentGenerationId++;
     this.currentIndex = 0;
@@ -1838,8 +2040,8 @@ class TTSEngine {
       await this._playContinuous(this.currentIndex);
       return;
     }
-    if (isAndroidDevice() && !this._cloudKey) {
-      showToast('画面ロック再生はVOICEVOX / Google TTS / OpenAI TTSのAPI設定時に安定します', 6000);
+    if (isAndroidDevice() && !this._cloudKey && !this._providerChain().length) {
+      showToast('画面を消しても読み続けるには、設定でVOICEVOXかGoogleのキーを入れてください', 6000);
       logPlaybackEvent('native speech fallback: no cloud key');
     }
     if (this._cloudKey && this._currentAudio?.paused) {
@@ -1901,9 +2103,9 @@ class TTSEngine {
       if (this._sharedAudioCtx?.state === 'running') {
         this._sharedAudioCtx.suspend().catch(() => {});
       }
-    } else {
-      window.speechSynthesis.cancel();
     }
+    // v64: 本体の声に切り替わったあとで声を選び直した場合も、残っている本体の声を確実に止める
+    window.speechSynthesis.cancel();
   }
 
   _cancelAll() {
@@ -1917,6 +2119,7 @@ class TTSEngine {
 
   stop() {
     this.isPlaying = false;
+    this._deviceFallback = false;
     this.currentIndex = 0;
     this._lastCharIndex = 0;
     this._cancelAll();
@@ -1966,10 +2169,6 @@ class TTSEngine {
       if (oldRate !== this.rate) {
         this._settingsGenerationId++;
         this._fetchedUpTo = -1;
-        if (this._ttsProvider === 'openai') {
-          this._audioCache.clear();
-          this._abortAll();
-        }
         if (this.isPlaying && this._currentAudioIsContinuous) this._restartContinuousAudioFromCurrent();
         else if (this.isPlaying) this._invalidateFutureContinuousAudio();
         else this._clearContinuousBuffer();
@@ -2152,16 +2351,13 @@ function showToast(msg, ms = 2200) {
 
 function updateFallbackBanner() {
   const banner = $('voicevox-fallback-banner');
-  if (!banner) return;
-  const active = tts._ttsProvider === 'voicevox' && tts._voicevoxDailyFailed;
+  if (!banner || typeof tts === 'undefined') return;
+  const rest = tts.cooldownRemainingMs('voicevox');
+  const active = tts._ttsProvider === 'voicevox' && tts._hasKey('voicevox') && rest > 0;
   banner.classList.toggle('show', active);
-  if (active && tts._voicevoxFailedAt) {
-    const elapsed = Math.floor((Date.now() - tts._voicevoxFailedAt) / 60000);
-    const remaining = Math.max(0, 120 - elapsed);
-    const failedTime = new Date(tts._voicevoxFailedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
-    $('voicevox-fallback-date').textContent = remaining > 0
-      ? `${failedTime}に上限到達 / あと約${remaining}分で復帰を試みます`
-      : `${failedTime}に上限到達 / 次の再生時に復帰を試みます`;
+  if (active) {
+    const mins = Math.ceil(rest / 60000);
+    $('voicevox-fallback-date').textContent = `あと約${mins}分でVOICEVOXに戻ります`;
   }
 }
 
@@ -2235,6 +2431,7 @@ function switchTab(name) {
 // TTS callbacks
 tts.onSegmentChange = idx => { updateHighlight(idx); updatePlayBtn(); };
 tts.onEnd = () => { updatePlayBtn(); releaseWakeLock(); stopBackgroundKeepAlive(); showToast('読み上げ完了 ✓'); };
+tts.onProviderChange = p => { logPlaybackEvent(`声: ${p === 'device' ? '本体の声' : PROVIDER_LABEL[p]}`); };
 tts.onWaiting = (waiting) => { const el = $('loading-indicator'); if (el) el.style.display = waiting ? '' : 'none'; };
 
 // Buttons
@@ -2477,17 +2674,21 @@ function getTodayKeyJST() {
 }
 
 function addCloudChars(n, provider) {
-  if (provider === 'voicevox') {
-    const today = getTodayKeyJST();
-    const stored = JSON.parse(localStorage.getItem('obs-tts-voicevox-char-today') || '{}');
-    stored[today] = (stored[today] || 0) + n;
-    localStorage.setItem('obs-tts-voicevox-char-today', JSON.stringify(stored));
-  } else if (provider === 'google-tts') {
-    const month = getMonthKey();
-    const stored = JSON.parse(localStorage.getItem('obs-tts-google-tts-char-usage') || '{}');
-    stored[month] = (stored[month] || 0) + n;
-    localStorage.setItem('obs-tts-google-tts-char-usage', JSON.stringify(stored));
-  }
+  try {
+    if (provider === 'voicevox') {
+      const today = getTodayKeyJST();
+      const stored = JSON.parse(localStorage.getItem('obs-tts-voicevox-char-today') || '{}');
+      stored[today] = (stored[today] || 0) + n;
+      // 古い日付は捨てる（localStorage が膨らまないように）
+      for (const k of Object.keys(stored)) if (k < today) delete stored[k];
+      localStorage.setItem('obs-tts-voicevox-char-today', JSON.stringify(stored));
+    } else if (provider === 'google') {
+      const month = getMonthKey();
+      const stored = JSON.parse(localStorage.getItem('obs-tts-google-tts-char-usage') || '{}');
+      stored[month] = (stored[month] || 0) + n;
+      localStorage.setItem('obs-tts-google-tts-char-usage', JSON.stringify(stored));
+    }
+  } catch {}
   updateCharDisplay();
 }
 
@@ -2497,257 +2698,225 @@ function updateCharDisplay() {
 
   const today = getTodayKeyJST();
   const month = getMonthKey();
-
-  // VOICEVOX: 今日の文字数（上限は非公開のためカウントのみ表示）
-  const vvStored = JSON.parse(localStorage.getItem('obs-tts-voicevox-char-today') || '{}');
-  const vvToday = vvStored[today] || 0;
-
-  // Google TTS: 今月の文字数（Neural2無料枠100万文字/月）
-  const gtStored = JSON.parse(localStorage.getItem('obs-tts-google-tts-char-usage') || '{}');
-  const gtMonth = gtStored[month] || 0;
-  const gtLimit = 1000000;
-  const gtPct = Math.min(gtMonth / gtLimit * 100, 100).toFixed(1);
-  const gtBar = '█'.repeat(Math.round(Math.min(gtMonth / gtLimit, 1) * 20)).padEnd(20, '░');
-  const gtColor = gtMonth >= gtLimit ? '#f87171' : gtMonth > gtLimit * 0.8 ? '#fbbf24' : '#e2e8f0';
+  let vvToday = 0, gtMonth = 0;
+  try { vvToday = (JSON.parse(localStorage.getItem('obs-tts-voicevox-char-today') || '{}'))[today] || 0; } catch {}
+  try { gtMonth = (JSON.parse(localStorage.getItem('obs-tts-google-tts-char-usage') || '{}'))[month] || 0; } catch {}
+  const gtPct = Math.min(gtMonth / GOOGLE_FREE_LIMIT * 100, 100).toFixed(1);
+  const gtBar = '█'.repeat(Math.round(Math.min(gtMonth / GOOGLE_FREE_LIMIT, 1) * 20)).padEnd(20, '░');
+  const gtColor = gtMonth >= GOOGLE_SAFE_LIMIT ? '#f87171' : gtMonth > GOOGLE_FREE_LIMIT * 0.8 ? '#fbbf24' : '#e2e8f0';
+  const vvRest = tts.cooldownRemainingMs('voicevox');
+  const vvState = vvRest > 0 ? `上限でお休み中（あと約${Math.ceil(vvRest / 60000)}分）` : '使えます';
 
   el.innerHTML = `
 <div style="margin-bottom:10px;">
-  <div style="font-size:12px; color:#94a3b8; margin-bottom:4px;">🎤 VOICEVOX 今日の使用文字数（${today}）</div>
-  <div style="margin-top:3px; font-size:14px; font-weight:600; color:#a78bfa;">${vvToday.toLocaleString()} 文字</div>
-  <div style="font-size:11px; color:#64748b; margin-top:2px;">毎朝9時（JST）にリセット / 上限は1日1,000万ポイント（文字数換算は非公開）</div>
+  <div style="font-size:12px; color:#94a3b8; margin-bottom:4px;">🎭 VOICEVOX 今日読んだ文字数（${today}）</div>
+  <div style="margin-top:3px; font-size:14px; font-weight:600; color:#a78bfa;">${vvToday.toLocaleString()} 文字 ・ ${vvState}</div>
 </div>
 <div>
-  <div style="font-size:12px; color:#94a3b8; margin-bottom:4px;">☁ Google TTS 今月の使用文字数（${month}）</div>
+  <div style="font-size:12px; color:#94a3b8; margin-bottom:4px;">🤖 Google 今月読んだ文字数（${month}・この端末の分）</div>
   <div style="font-family:monospace; color:#0ea5e9; font-size:12px;">${gtBar}</div>
   <div style="margin-top:3px; font-size:12px; color:${gtColor};">${gtMonth.toLocaleString()} / 1,000,000 文字（${gtPct}%）</div>
-  <div style="font-size:11px; color:#64748b; margin-top:2px;">Neural2 無料枠100万文字/月 / 超過: $16/100万文字</div>
+  <div style="font-size:11px; color:#64748b; margin-top:2px;">95万字で自動的に使うのをやめます（無料枠を超えるとChirp 3 HDは100万字あたり約30ドル）</div>
 </div>`;
 }
 
 // ============================================================
 // CLOUD TTS SETTINGS
 // ============================================================
+const LS = {
+  provider: 'obs-tts-provider',
+  key: { voicevox: 'obs-tts-voicevox-key', google: 'obs-tts-google-tts-key', gemini: 'obs-tts-cloud-key', openai: 'obs-tts-openai-key' },
+  voice: { voicevox: 'obs-tts-voicevox-speaker', google: 'obs-tts-google-tts-voice', gemini: 'obs-tts-cloud-voice', openai: 'obs-tts-openai-voice' },
+};
+const FORM = {
+  key: { voicevox: 'voicevox-key', google: 'google-tts-key', gemini: 'gemini-key', openai: 'openai-key' },
+  voice: { voicevox: 'voicevox-speaker-select', google: 'google-tts-voice-select', gemini: 'cloud-voice-select', openai: 'openai-voice-select' },
+};
+const DEFAULT_VOICE = { voicevox: '3', google: 'ja-JP-Chirp3-HD-Aoede', gemini: 'Kore', openai: 'nova' };
+
+function fillGoogleVoiceSelect() {
+  const sel = $('google-tts-voice-select');
+  sel.innerHTML = '<optgroup label="Chirp 3 HD（自然・おすすめ）">'
+    + GOOGLE_VOICES.filter(([id]) => id.includes('Chirp3')).map(([id, n]) => `<option value="${id}">${n}</option>`).join('')
+    + '</optgroup><optgroup label="Neural2（前の声）">'
+    + GOOGLE_VOICES.filter(([id]) => id.includes('Neural2')).map(([id, n]) => `<option value="${id}">${n}</option>`).join('')
+    + '</optgroup>';
+}
+
+// v63 までの保存形式を v64 の形へ移す（1回だけ）
+function migrateSettingsV64() {
+  if (localStorage.getItem('obs-tts-migrated-v64')) return;
+  // プレイヤー画面で「Google TTS」を選んでいた人は、いつも使う声を Google にする
+  if ((localStorage.getItem(LS.provider) || 'voicevox') === 'voicevox' && localStorage.getItem('obs-tts-engine') === 'google-tts') {
+    localStorage.setItem(LS.provider, 'google');
+  }
+  localStorage.removeItem('obs-tts-engine');
+  // Google の声は Neural2 → Chirp 3 HD（同じ無料枠で、より自然）
+  const gv = localStorage.getItem(LS.voice.google);
+  if (!gv || NEURAL2_TO_CHIRP[gv]) localStorage.setItem(LS.voice.google, NEURAL2_TO_CHIRP[gv] || DEFAULT_VOICE.google);
+  localStorage.setItem('obs-tts-migrated-v64', '1');
+}
+
+function readStoredSettings() {
+  const keys = {}, voices = {};
+  for (const p of Object.keys(LS.key)) {
+    keys[p] = localStorage.getItem(LS.key[p]) || '';
+    voices[p] = localStorage.getItem(LS.voice[p]) || DEFAULT_VOICE[p];
+  }
+  let provider = localStorage.getItem(LS.provider) || 'voicevox';
+  if (!PROVIDER_LABEL[provider]) provider = 'voicevox';
+  return { provider, keys, voices };
+}
+
+function readFormSettings() {
+  const keys = {}, voices = {};
+  for (const p of Object.keys(FORM.key)) {
+    keys[p] = $(FORM.key[p]).value.trim();
+    voices[p] = $(FORM.voice[p]).value || DEFAULT_VOICE[p];
+  }
+  return { provider: $('tts-provider-select').value, keys, voices };
+}
+
+function writeForm({ provider, keys, voices }) {
+  $('tts-provider-select').value = provider;
+  for (const p of Object.keys(FORM.key)) {
+    $(FORM.key[p]).value = keys[p] || '';
+    $(FORM.voice[p]).value = voices[p];
+    if (!$(FORM.voice[p]).value) $(FORM.voice[p]).value = DEFAULT_VOICE[p];
+  }
+  applyProviderUI(provider);
+}
+
+function saveStoredSettings({ provider, keys, voices }) {
+  localStorage.setItem(LS.provider, provider);
+  for (const p of Object.keys(LS.key)) {
+    keys[p] ? localStorage.setItem(LS.key[p], keys[p]) : localStorage.removeItem(LS.key[p]);
+    localStorage.setItem(LS.voice[p], voices[p]);
+  }
+}
+
 function applyProviderUI(provider) {
-  $('voicevox-voice-group').style.display = provider === 'voicevox' ? '' : 'none';
-  $('google-fallback-group').style.display = provider === 'voicevox' ? '' : 'none';
-  $('openai-voice-group').style.display = provider === 'openai' ? '' : 'none';
-  $('gemini-voice-group').style.display = provider === 'gemini' ? '' : 'none';
-  $('provider-hint-voicevox').style.display = provider === 'voicevox' ? '' : 'none';
-  $('provider-hint-openai').style.display = provider === 'openai' ? '' : 'none';
-  $('provider-hint-gemini').style.display = provider === 'gemini' ? '' : 'none';
-  const labels = { voicevox: 'VOICEVOX APIキー（su-shiki）', openai: 'OpenAI APIキー', gemini: 'Gemini APIキー' };
-  const placeholders = { voicevox: 'S7d-...（未入力 = デバイス音声）', openai: 'sk-proj-...（未入力 = デバイス音声）', gemini: 'AIzaSy...（未入力 = デバイス音声）' };
-  $('api-key-label').textContent = labels[provider] || 'APIキー';
-  $('cloud-api-key').placeholder = placeholders[provider] || '';
+  // VOICEVOX と Google は予備としていつも使うので常に表示。Gemini / OpenAI は選んだときだけ。
+  $('gemini-card').style.display = (provider === 'gemini' || $('gemini-key').value) ? '' : 'none';
+  $('openai-card').style.display = (provider === 'openai' || $('openai-key').value) ? '' : 'none';
 }
 
 $('tts-provider-select').addEventListener('change', () => {
   applyProviderUI($('tts-provider-select').value);
 });
 
+function updateCloudStatus() {
+  const chain = tts._providerChain();
+  const el = $('cloud-status');
+  el.style.color = '';
+  if (!chain.length) {
+    el.textContent = 'キーが入っていないので、スマホ本体の声で読みます（画面を消すと止まることがあります）';
+    return;
+  }
+  if (!tts._hasKey(tts._ttsProvider)) {
+    el.textContent = `⚠ ${PROVIDER_LABEL[tts._ttsProvider]}のキーが空です。今は ${chain.map(p => PROVIDER_LABEL[p]).join(' → ')} → 本体の声 の順で読みます`;
+    return;
+  }
+  el.textContent = `☁ 読む順番: ${chain.map(p => PROVIDER_LABEL[p]).join(' → ')} → 本体の声`;
+}
+
 function loadCloudSettings() {
-  const provider = localStorage.getItem('obs-tts-provider') || 'voicevox';
-  const voicevoxKey = localStorage.getItem('obs-tts-voicevox-key') || '';
-  const geminiKey = localStorage.getItem('obs-tts-cloud-key') || '';
-  const openaiKey = localStorage.getItem('obs-tts-openai-key') || '';
-  const geminiVoice = localStorage.getItem('obs-tts-cloud-voice') || 'Kore';
-  const openaiVoice = localStorage.getItem('obs-tts-openai-voice') || 'nova';
-  const voicevoxSpeaker = localStorage.getItem('obs-tts-voicevox-speaker') || '3';
-  const googleTTSKey = localStorage.getItem('obs-tts-google-tts-key') || '';
-  const googleTTSVoice = localStorage.getItem('obs-tts-google-tts-voice') || 'ja-JP-Neural2-B';
-  $('tts-provider-select').value = provider;
-  const keyMap = { voicevox: voicevoxKey, openai: openaiKey, gemini: geminiKey };
-  $('cloud-api-key').value = keyMap[provider] || '';
-  $('cloud-voice-select').value = geminiVoice;
-  $('openai-voice-select').value = openaiVoice;
-  $('voicevox-speaker-select').value = voicevoxSpeaker;
-  $('google-tts-key').value = googleTTSKey;
-  $('google-tts-voice-select').value = googleTTSVoice;
-  applyProviderUI(provider);
-  const activeKey = keyMap[provider] || '';
-  tts.setCloudKey(activeKey, geminiVoice, provider, openaiVoice, voicevoxSpeaker, googleTTSKey, googleTTSVoice);
-  if (activeKey) $('cloud-status').textContent = '☁ クラウド音声が有効です';
+  fillGoogleVoiceSelect();
+  migrateSettingsV64();
+  const s = readStoredSettings();
+  writeForm(s);
+  tts.configure(s);
+  updateCloudStatus();
   updateFallbackBanner();
-  // v43: プレイヤー画面のエンジン/音声 dropdown を構築
   buildPlayerCloudVoiceSelect();
 }
 
-// v43: プレイヤー画面の「音声」dropdown を VOICEVOX/Google TTS の二系統で構築
-// 上段: VOICEVOX キャラクター（VOICEVOXキー必須）
-// 下段: Google TTS Neural2（フォールバック用 googleTTSKey が必須）
-// VOICEVOX プロバイダ + キー設定済みのときだけ表示。それ以外は従来の voice-row（端末音声）
+// プレイヤー画面の「音声」: キーが入っている声をまとめて並べ、選んだ声を「いつも使う声」にする
 function buildPlayerCloudVoiceSelect() {
-  const provider = localStorage.getItem('obs-tts-provider') || 'voicevox';
-  const voicevoxKey = localStorage.getItem('obs-tts-voicevox-key') || '';
-  const googleTTSKey = localStorage.getItem('obs-tts-google-tts-key') || '';
-  const voicevoxSpeaker = localStorage.getItem('obs-tts-voicevox-speaker') || '3';
-  const googleTTSVoice = localStorage.getItem('obs-tts-google-tts-voice') || 'ja-JP-Neural2-B';
-  const engine = localStorage.getItem('obs-tts-engine') || 'voicevox';
-
   const cloudRow = $('player-cloud-voice-row');
   const nativeRow = $('voice-row');
   const sel = $('player-cloud-voice');
-
-  // VOICEVOX プロバイダ＋キー設定時のみ統合 dropdown を表示
-  const showCloud = (provider === 'voicevox' && voicevoxKey);
+  const { provider, keys, voices } = readStoredSettings();
+  const showCloud = Object.values(keys).some(Boolean);
   cloudRow.style.display = showCloud ? '' : 'none';
   nativeRow.style.display = showCloud ? 'none' : '';
   if (!showCloud) return;
 
-  // 動的構築
-  const vvSpeakers = [
-    ['3','ずんだもん（ノーマル）'],['1','ずんだもん（あまあま）'],
-    ['7','ずんだもん（ツンツン）'],['5','ずんだもん（セクシー）'],
-    ['2','四国めたん（ノーマル）'],['0','四国めたん（あまあま）'],
-    ['6','四国めたん（ツンツン）'],['8','春日部つむぎ（ノーマル）'],
-    ['10','雨晴はう（ノーマル）'],['11','波音リツ（ノーマル）'],
-    ['13','青山龍星（ノーマル）'],['14','冥鳴ひまり（ノーマル）'],
-  ];
-  const gttsVoices = [
-    ['ja-JP-Neural2-B','Neural2-B（女性・推奨）'],
-    ['ja-JP-Neural2-C','Neural2-C（男性）'],
-    ['ja-JP-Neural2-D','Neural2-D（男性・低音）'],
-  ];
-
-  let html = '<optgroup label="🎭 VOICEVOX（無料・上限到達時はGoogle TTS自動切替）">';
-  for (const [id, name] of vvSpeakers) html += `<option value="vv:${id}">${name}</option>`;
-  html += '</optgroup>';
-  if (googleTTSKey) {
-    html += '<optgroup label="🤖 Google TTS Neural2（無料100万字/月）">';
-    for (const [id, name] of gttsVoices) html += `<option value="gtts:${id}">${name}</option>`;
-    html += '</optgroup>';
+  let html = '';
+  if (keys.voicevox) {
+    html += '<optgroup label="🎭 VOICEVOX（無料）">'
+      + VOICEVOX_SPEAKERS.map(([id, n]) => `<option value="voicevox:${id}">${n}</option>`).join('') + '</optgroup>';
   }
+  if (keys.google) {
+    html += '<optgroup label="🤖 Google 自然な声（月100万字まで無料）">'
+      + GOOGLE_VOICES.map(([id, n]) => `<option value="google:${id}">${n}</option>`).join('') + '</optgroup>';
+  }
+  if (keys.gemini) html += `<optgroup label="✨ Gemini"><option value="gemini:${voices.gemini}">Gemini（${voices.gemini}）</option></optgroup>`;
+  if (keys.openai) html += `<optgroup label="💳 OpenAI（有料）"><option value="openai:${voices.openai}">OpenAI（${voices.openai}）</option></optgroup>`;
   sel.innerHTML = html;
-
-  // 現在の選択を反映
-  sel.value = (engine === 'google-tts' && googleTTSKey)
-    ? `gtts:${googleTTSVoice}`
-    : `vv:${voicevoxSpeaker}`;
+  sel.value = `${provider}:${voices[provider]}`;
+  if (!sel.value && sel.options.length) sel.selectedIndex = 0;
 }
 
-// プレイヤー画面の音声 dropdown 変更時にエンジン即時切替
-document.addEventListener('change', (e) => {
-  if (e.target.id !== 'player-cloud-voice') return;
+$('player-cloud-voice').addEventListener('change', e => {
   const v = e.target.value;
   const colon = v.indexOf(':');
   if (colon < 0) return;
-  const prefix = v.slice(0, colon);
+  const provider = v.slice(0, colon);
   const voiceId = v.slice(colon + 1);
-  if (prefix === 'gtts') {
-    tts.setEngine('google-tts', voiceId);
-    $('google-tts-voice-select').value = voiceId;
-    showToast('🤖 Google TTS Neural2 に切替（次の文から反映）', 2500);
-  } else {
-    tts.setEngine('voicevox', voiceId);
-    $('voicevox-speaker-select').value = voiceId;
-    showToast('🎭 VOICEVOX に切替（次の文から反映）', 2500);
-  }
+  if (!PROVIDER_LABEL[provider]) return;
+  localStorage.setItem(LS.provider, provider);
+  localStorage.setItem(LS.voice[provider], voiceId);
+  $('tts-provider-select').value = provider;
+  $(FORM.voice[provider]).value = voiceId;
+  applyProviderUI(provider);
+  tts.setEngine(provider, voiceId);
+  updateCloudStatus();
+  updateFallbackBanner();
+  showToast(`${PROVIDER_LABEL[provider]}に切替（次の文から反映）`, 2500);
 });
 
+let _testAudio = null;
 $('btn-test-key').addEventListener('click', async () => {
-  const key = $('cloud-api-key').value.trim();
-  if (!key) { showToast('APIキーを入力してください'); return; }
-  const provider = $('tts-provider-select').value;
-  const status = $('cloud-status');
-  status.style.color = '';
-  status.textContent = '🔄 テスト中...';
-  try {
-    if (provider === 'voicevox') {
-      const speaker = $('voicevox-speaker-select').value;
-      const params = new URLSearchParams({ text: 'テスト', speaker, key });
-      const res = await fetch(`https://api.su-shiki.com/v2/voicevox/audio/?${params}`);
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.errorMessage || `HTTP ${res.status}`);
-      }
-      const blob = await res.blob();
-      const audioSrc = URL.createObjectURL(blob);
-      status.style.color = '#4ade80';
-      status.textContent = '✅ APIキー OK！VOICEVOX が使えます';
-      const audio = new Audio(audioSrc);
-      audio.play().catch(() => {});
-    } else if (provider === 'openai') {
-      const res = await fetch('https://api.openai.com/v1/audio/speech', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'tts-1', input: 'テスト', voice: $('openai-voice-select').value })
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error?.message || `HTTP ${res.status}`);
-      }
-      const arrayBuffer = await res.arrayBuffer();
-      const blob = new Blob([arrayBuffer], { type: 'audio/mpeg' });
-      const audioSrc = URL.createObjectURL(blob);
-      status.style.color = '#4ade80';
-      status.textContent = '✅ APIキー OK！OpenAI TTS が使えます';
-      const audio = new Audio(audioSrc);
-      audio.play().catch(() => {});
-    } else {
-      const voice = $('cloud-voice-select').value;
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-tts-preview:generateContent?key=${key}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: 'テスト' }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
-            }
-          }) }
-      );
-      const data = await res.json();
-      if (data.error) throw new Error(`${data.error.code}: ${data.error.message}`);
-      const part = data.candidates?.[0]?.content?.parts?.[0];
-      if (!part?.inlineData?.data) throw new Error('音声データが取得できませんでした');
-      const mimeType = part.inlineData.mimeType || 'audio/pcm;rate=24000';
-      const isPcm = mimeType.includes('pcm') || mimeType.toLowerCase().includes('l16');
-      const sampleRate = parseInt(mimeType.match(/rate=(\d+)/)?.[1] || '24000');
-      const audioSrc = isPcm ? pcmToWav(part.inlineData.data, sampleRate) : `data:${mimeType};base64,${part.inlineData.data}`;
-      status.style.color = '#4ade80';
-      status.textContent = '✅ APIキー OK！Gemini TTS が使えます';
-      const audio = new Audio(audioSrc);
-      audio.play().catch(() => {});
+  const form = readFormSettings();
+  const targets = Object.keys(form.keys).filter(p => form.keys[p]);
+  const out = $('key-test-result');
+  if (!targets.length) { out.textContent = 'キーが1つも入っていません'; return; }
+  out.style.color = '';
+  out.textContent = '🔄 テスト中...';
+  const lines = [];
+  let firstAudio = null;
+  for (const p of targets) {
+    try {
+      const r = await tts._synthOnce(p, 'テストです。', undefined, { key: form.keys[p], voice: form.voices[p], skipLimit: true });
+      const note = r.voiceUsed && r.voiceUsed !== form.voices[p] ? `（Chirp 3 HD は使えず ${r.voiceUsed} で成功）` : '';
+      lines.push(`✅ ${PROVIDER_LABEL[p]}: 使えます${note}`);
+      if (!firstAudio || p === form.provider) firstAudio = r;
+    } catch (e) {
+      lines.push(`❌ ${PROVIDER_LABEL[p]}: ${e.message || e}`);
     }
-  } catch (e) {
-    status.style.color = '#f87171';
-    status.textContent = '❌ エラー: ' + (e.message || String(e));
+    out.textContent = lines.join('\n') + (lines.length < targets.length ? '\n🔄 テスト中...' : '');
+  }
+  if (firstAudio) {
+    const isPcm = /pcm|l16/i.test(firstAudio.mimeType);
+    const rate = parseInt(firstAudio.mimeType.match(/rate=(\d+)/)?.[1] || '24000', 10);
+    const src = isPcm ? pcmToWav(firstAudio.data, rate) : `data:${firstAudio.mimeType};base64,${firstAudio.data}`;
+    if (_testAudio) _testAudio.pause();
+    _testAudio = new Audio(src);
+    _testAudio.play().catch(() => {});
   }
 });
 
 $('btn-reload-app').addEventListener('click', () => location.reload());
 
 $('btn-save-settings').addEventListener('click', () => {
-  const key = $('cloud-api-key').value.trim();
-  const provider = $('tts-provider-select').value;
-  const geminiVoice = $('cloud-voice-select').value;
-  const openaiVoice = $('openai-voice-select').value;
-  const voicevoxSpeaker = $('voicevox-speaker-select').value;
-  const googleTTSKey = $('google-tts-key').value.trim();
-  const googleTTSVoice = $('google-tts-voice-select').value;
-  tts.setCloudKey(key, geminiVoice, provider, openaiVoice, voicevoxSpeaker, googleTTSKey, googleTTSVoice);
-  localStorage.setItem('obs-tts-provider', provider);
-  if (provider === 'voicevox') {
-    key ? localStorage.setItem('obs-tts-voicevox-key', key) : localStorage.removeItem('obs-tts-voicevox-key');
-    localStorage.setItem('obs-tts-voicevox-speaker', voicevoxSpeaker);
-    googleTTSKey ? localStorage.setItem('obs-tts-google-tts-key', googleTTSKey) : localStorage.removeItem('obs-tts-google-tts-key');
-    localStorage.setItem('obs-tts-google-tts-voice', googleTTSVoice);
-  } else if (provider === 'openai') {
-    key ? localStorage.setItem('obs-tts-openai-key', key) : localStorage.removeItem('obs-tts-openai-key');
-    localStorage.setItem('obs-tts-openai-voice', openaiVoice);
-  } else {
-    key ? localStorage.setItem('obs-tts-cloud-key', key) : localStorage.removeItem('obs-tts-cloud-key');
-    localStorage.setItem('obs-tts-cloud-voice', geminiVoice);
-  }
-  if (key) {
-    $('cloud-status').textContent = '☁ クラウド音声が有効です';
-    showToast('設定を保存しました ✓');
-  } else {
-    $('cloud-status').textContent = '';
-    showToast('APIキーを削除しました');
-  }
-  // v43: プレイヤー画面のエンジン dropdown を再構築（キー変更時に反映）
+  const s = readFormSettings();
+  saveStoredSettings(s);
+  tts.configure(s);
+  updateCloudStatus();
+  updateFallbackBanner();
   buildPlayerCloudVoiceSelect();
+  showToast('設定を保存しました ✓');
   switchTab('preview');
 });
 
