@@ -213,7 +213,7 @@ def main():
         page.fill('#voicevox-key', 'VVKEY'); page.fill('#google-tts-key', 'GKEY')
         page.click('#btn-test-key'); page.wait_for_timeout(1500)
         res = page.inner_text('#key-test-result')
-        check('8 キーのテスト結果が全部出る', 'VOICEVOX: 使えます' in res and 'Google: 使えます' in res and 'Neural2' in res, res)
+        check('8 キーのテスト結果が全部出る', 'VOICEVOX: 使えます' in res and 'Google: 使えます' in res and 'Neural2' in res and '今の読む順番: Google → VOICEVOX → 本体の声' in res, res)
         page.select_option('#tts-provider-select', 'google')
         page.click('#btn-save-settings'); page.wait_for_timeout(300)
         st = page.evaluate("({p: localStorage.getItem('obs-tts-provider'), k: localStorage.getItem('obs-tts-google-tts-key'), chain: tts._providerChain().join(','), opts: document.getElementById('player-cloud-voice').options.length})")

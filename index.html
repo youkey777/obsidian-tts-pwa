@@ -470,7 +470,7 @@
 <div id="app">
 
   <div id="header">
-    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v65</span>
+    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v66</span>
     <span id="note-title">共有またはテキストを貼り付けて開始</span>
     <button id="btn-clear" title="クリア" style="display:none; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#94a3b8; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0;">クリア</button>
   </div>
@@ -2891,8 +2891,9 @@ let _testAudio = null;
 $('btn-test-key').addEventListener('click', async () => {
   const form = readFormSettings();
   const targets = Object.keys(form.keys).filter(p => form.keys[p]);
+  const missing = ['google', 'voicevox'].filter(p => !form.keys[p]).map(p => `― ${PROVIDER_LABEL[p]}: キーが入っていません（使いません）`);
   const out = $('key-test-result');
-  if (!targets.length) { out.textContent = 'キーが1つも入っていません'; return; }
+  if (!targets.length) { out.textContent = ['キーが1つも入っていません（スマホ本体の声で読みます）', ...missing].join('\n'); return; }
   out.style.color = '';
   out.textContent = '🔄 テスト中...';
   const lines = [];
@@ -2908,6 +2909,12 @@ $('btn-test-key').addEventListener('click', async () => {
     }
     out.textContent = lines.join('\n') + (lines.length < targets.length ? '\n🔄 テスト中...' : '');
   }
+  const okOnes = targets.filter((p, i) => lines[i].startsWith('✅'));
+  const order = [form.provider, 'voicevox', 'google'].filter((p, i, a) => a.indexOf(p) === i && okOnes.includes(p));
+  lines.push(...missing);
+  lines.push(`▶ 今の読む順番: ${order.length ? order.map(p => PROVIDER_LABEL[p]).join(' → ') + ' → ' : ''}本体の声`);
+  if (form.keys.gemini && !okOnes.includes('gemini') && form.provider !== 'gemini') lines.push('（Gemini は予備に使わないので、❌ でも読み上げには影響しません）');
+  out.textContent = lines.join('\n');
   if (firstAudio) {
     const isPcm = /pcm|l16/i.test(firstAudio.mimeType);
     const rate = parseInt(firstAudio.mimeType.match(/rate=(\d+)/)?.[1] || '24000', 10);
