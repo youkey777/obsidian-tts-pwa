@@ -196,6 +196,8 @@ def main():
         lg = logs(page)
         check('6 PC: 最後まで読み終わる', not page.evaluate('tts.isPlaying') and page.evaluate("document.getElementById('toast').textContent").startswith('読み上げ完了'), (page.evaluate("document.getElementById('toast').textContent"), lg[-4:]))
         check('6 画面のエラーなし', not errors, errors)
+        st = page.evaluate("({r: tts.rate, s: document.getElementById('speed-slider').value, d: document.getElementById('speed-display').textContent})")
+        check('6 最初の速さは1.6倍', st == {'r': 1.6, 's': '16', 'd': '1.6x'}, st)
         ctx.close()
 
         # 7) Gemini を選んで上限 → VOICEVOX に回る（新しいモデル名で呼ぶ）

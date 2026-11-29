@@ -470,7 +470,7 @@
 <div id="app">
 
   <div id="header">
-    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v66</span>
+    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v67</span>
     <span id="note-title">共有またはテキストを貼り付けて開始</span>
     <button id="btn-clear" title="クリア" style="display:none; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#94a3b8; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0;">クリア</button>
   </div>
@@ -598,8 +598,8 @@
     </div>
     <div id="speed-row">
       <span id="speed-label">速度</span>
-      <input type="range" id="speed-slider" min="10" max="20" step="1" value="15">
-      <span id="speed-display">1.5x</span>
+      <input type="range" id="speed-slider" min="10" max="20" step="1" value="16">
+      <span id="speed-display">1.6x</span>
     </div>
     <div id="voice-row">
       <span id="voice-label">音声</span>
@@ -953,7 +953,7 @@ class TTSEngine {
     this.segmentTypes = [];
     this.currentIndex = 0;
     this.isPlaying = false;
-    this.rate = 1.5;
+    this.rate = 1.6;
     this._lastCharIndex = 0;
     this.onSegmentChange = null;
     this.onEnd = null;
