@@ -470,7 +470,7 @@
 <div id="app">
 
   <div id="header">
-    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v64</span>
+    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v65</span>
     <span id="note-title">共有またはテキストを貼り付けて開始</span>
     <button id="btn-clear" title="クリア" style="display:none; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#94a3b8; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0;">クリア</button>
   </div>
@@ -516,8 +516,8 @@
     <div class="settings-group">
       <div class="settings-label">いつも使う声</div>
       <select id="tts-provider-select">
-        <option value="voicevox">VOICEVOX（ずんだもん等・無料）</option>
-        <option value="google">Google 自然な声（Chirp 3 HD・月100万字まで無料）</option>
+        <option value="google">Google 自然な声（Chirp 3 HD・いちばん自然・おすすめ）</option>
+        <option value="voicevox">VOICEVOX（ずんだもん等のキャラ声・無料）</option>
         <option value="gemini">Gemini（無料枠は1日数回だけ）</option>
         <option value="openai">OpenAI（有料）</option>
       </select>
@@ -1302,7 +1302,7 @@ class TTSEngine {
           body: JSON.stringify({
             input: { text },
             voice: { languageCode: 'ja-JP', name: voiceName },
-            audioConfig: { audioEncoding: 'MP3' }
+            audioConfig: { audioEncoding: 'LINEAR16', sampleRateHertz: 24000 }
           })
         },
         signal
@@ -1317,7 +1317,7 @@ class TTSEngine {
         throw Object.assign(new TTSError(msg, kind), { status });
       }
       if (!data.audioContent) throw new TTSError('音声データが返ってきませんでした', 'temporary');
-      return { data: data.audioContent, mimeType: 'audio/mpeg', voiceUsed: voiceName };
+      return { data: data.audioContent, mimeType: 'audio/wav', voiceUsed: voiceName };
     };
     try {
       return await call(name);
@@ -2757,13 +2757,23 @@ function migrateSettingsV64() {
   localStorage.setItem('obs-tts-migrated-v64', '1');
 }
 
+// v65: いちばん自然な Google（Chirp 3 HD）を「いつも使う声」にする（1回だけ。VOICEVOX は予備に回る）
+function migrateSettingsV65() {
+  if (localStorage.getItem('obs-tts-migrated-v65')) return;
+  localStorage.setItem('obs-tts-migrated-v65', '1');
+  if (localStorage.getItem(LS.key.google) && (localStorage.getItem(LS.provider) || 'voicevox') === 'voicevox') {
+    localStorage.setItem(LS.provider, 'google');
+    setTimeout(() => showToast('いつも使う声を Google の自然な声にしました（音声の欄で戻せます）', 5000), 800);
+  }
+}
+
 function readStoredSettings() {
   const keys = {}, voices = {};
   for (const p of Object.keys(LS.key)) {
     keys[p] = localStorage.getItem(LS.key[p]) || '';
     voices[p] = localStorage.getItem(LS.voice[p]) || DEFAULT_VOICE[p];
   }
-  let provider = localStorage.getItem(LS.provider) || 'voicevox';
+  let provider = localStorage.getItem(LS.provider) || 'google';
   if (!PROVIDER_LABEL[provider]) provider = 'voicevox';
   return { provider, keys, voices };
 }
@@ -2823,6 +2833,7 @@ function updateCloudStatus() {
 function loadCloudSettings() {
   fillGoogleVoiceSelect();
   migrateSettingsV64();
+  migrateSettingsV65();
   const s = readStoredSettings();
   writeForm(s);
   tts.configure(s);

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'obs-tts-v64';
+const CACHE_VERSION = 'obs-tts-v65';
 const CACHE_ASSETS = [
   './',
   './index.html',

@@ -8,12 +8,12 @@ APP_DIR = os.path.dirname(HERE)
 OLD_DIR = os.path.join(HERE, '_old')
 os.makedirs(OLD_DIR, exist_ok=True)
 open(os.path.join(OLD_DIR, 'old_index.html'), 'wb').write(subprocess.check_output(['git', '-C', APP_DIR, 'show', f'{OLD_REF}:index.html']))
-WAV = open(r'C:\tmp\obstts_test\short.wav', 'rb').read()
-MP3 = open(r'C:\tmp\obstts_test\short.mp3', 'rb').read()
+WAV = open(os.path.join(HERE, 'short.wav'), 'rb').read()
+MP3 = open(os.path.join(HERE, 'short.mp3'), 'rb').read()
 ANDROID_UA = 'Mozilla/5.0 (Linux; Android 15; SM-F956Q) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Mobile Safari/537.36'
 PC_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Safari/537.36'
 
-SAMPLE = open(r'C:\tmp\obstts_test\sample.md', encoding='utf-8').read()
+SAMPLE = open(os.path.join(HERE, 'sample.md'), encoding='utf-8').read()
 
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -51,7 +51,7 @@ def make_page(browser, ua, storage, vv='ok', google='ok', gemini='ok'):
             name = body.get('voice', {}).get('name', '')
             calls.append(('google', name))
             if mode['google'] == 'ok' or (mode['google'] == 'nochirp' and 'Neural2' in name):
-                return route.fulfill(status=200, body=json.dumps({'audioContent': base64.b64encode(MP3).decode()}), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'})
+                return route.fulfill(status=200, body=json.dumps({'audioContent': base64.b64encode(WAV).decode()}), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'})
             if mode['google'] == 'nochirp':
                 return route.fulfill(status=400, body=json.dumps({'error': {'code': 400, 'message': 'Voice ja-JP-Chirp3-HD-Aoede does not exist'}}), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'})
             if mode['google'] == 'badkey':
@@ -95,7 +95,7 @@ def main():
         ctx.close()
         ctx = browser.new_context()
         pg = ctx.new_page()
-        h2 = functools.partial(Q, directory=r'C:\tmp\obstts_test')
+        h2 = functools.partial(Q, directory=OLD_DIR)
         s2 = socketserver.ThreadingTCPServer(('127.0.0.1', 8798), h2); s2.daemon_threads = True
         threading.Thread(target=s2.serve_forever, daemon=True).start()
         pg.goto('http://127.0.0.1:8798/old_index.html')
@@ -105,7 +105,7 @@ def main():
         check('文の区切りが前の版と同じ', new_segs == old_segs, f'old={len(old_segs)} new={len(new_segs)}')
 
         # 1) Android・VOICEVOX 正常 → まとめ再生（画面ロック用）で読み、エラーなし
-        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'GKEY'})
+        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'GKEY', 'obs-tts-migrated-v65': '1'})
         load_and_play(page, wait_ms=5000)
         lg = logs(page)
         check('1 Android+VOICEVOX: まとめ再生が始まる', any('continuous playing' in l for l in lg), lg[-5:])
@@ -114,7 +114,7 @@ def main():
         ctx.close()
 
         # 2) VOICEVOX 上限 → Google（Chirp 3 HD）へ自動切替・お休み中の表示
-        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'GKEY'}, vv='points')
+        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'GKEY', 'obs-tts-migrated-v65': '1'}, vv='points')
         load_and_play(page, wait_ms=5000)
         lg = logs(page)
         g = [c for c in calls if c[0] == 'google']
@@ -132,7 +132,7 @@ def main():
         ctx.close()
 
         # 3) VOICEVOX が落ちていて Google のキーも不正 → 本体の声で続ける（止まらない）
-        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'BAD'}, vv='down', google='badkey')
+        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'BAD', 'obs-tts-migrated-v65': '1'}, vv='down', google='badkey')
         load_and_play(page, wait_ms=6000)
         lg = logs(page)
         check('3 全部だめなら本体の声へ', any('device voice fallback' in l for l in lg), lg[-6:])
@@ -142,7 +142,7 @@ def main():
         ctx.close()
 
         # 3b) 本体の声のあいだに声を選び直す → 本体の声を止めてクラウドで読み直す。一時停止で本体の声も止まる
-        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'GKEY2'}, vv='down', google='badkey')
+        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'GKEY2', 'obs-tts-migrated-v65': '1'}, vv='down', google='badkey')
         page.evaluate("window.__cancels = 0; const c = speechSynthesis.cancel.bind(speechSynthesis); speechSynthesis.cancel = () => { window.__cancels++; c(); }; speechSynthesis.speak = u => { window.__spoken = (window.__spoken || 0) + 1; }")
         load_and_play(page, text=chr(10).join(['一つ目。','二つ目。','三つ目。','四つ目。','五つ目。','六つ目。','七つ目。']), wait_ms=5000)
         on_device = page.evaluate('tts._deviceFallback')
@@ -178,6 +178,18 @@ def main():
         check('5 画面のエラーなし', not errors, errors)
         ctx.close()
 
+        # 5b) v65: Google のキーがある人は、いつも使う声が Google になる（キーが無い人は VOICEVOX のまま）
+        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'GKEY', 'obs-tts-migrated-v64': '1'})
+        load_and_play(page, wait_ms=3000)
+        st = page.evaluate("({p: localStorage.getItem('obs-tts-provider'), chain: tts._providerChain().join(',')})")
+        body = [c for c in calls if c[0] == 'google']
+        check('5b Google のキーがある人は Google が先になる', st['p'] == 'google' and st['chain'] == 'google,voicevox' and body and not [c for c in calls if c[0] == 'voicevox'], (st, calls[:3]))
+        check('5b 画面のエラーなし', not errors, errors)
+        ctx.close()
+        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-migrated-v64': '1'})
+        check('5b Google のキーが無い人は VOICEVOX のまま', page.evaluate("localStorage.getItem('obs-tts-provider')") == 'voicevox')
+        ctx.close()
+
         # 6) PC（Android 以外）・VOICEVOX 正常 → 1文ずつ再生で最後まで読む
         ctx, page, calls, errors = make_page(browser, PC_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY'})
         load_and_play(page, text='一つ目の文です。二つ目の文です。\n\n三つ目の文です。', wait_ms=4000)
@@ -206,7 +218,7 @@ def main():
         page.click('#btn-save-settings'); page.wait_for_timeout(300)
         st = page.evaluate("({p: localStorage.getItem('obs-tts-provider'), k: localStorage.getItem('obs-tts-google-tts-key'), chain: tts._providerChain().join(','), opts: document.getElementById('player-cloud-voice').options.length})")
         check('8 保存すると順番が Google → VOICEVOX になる', st['p'] == 'google' and st['k'] == 'GKEY' and st['chain'] == 'google,voicevox' and st['opts'] == 22, st)
-        page.screenshot(path=r'C:\tmp\obstts_test\settings.png', full_page=False)
+        page.screenshot(path=os.path.join(OLD_DIR, 'settings.png'), full_page=False)
         check('8 画面のエラーなし', not errors, errors)
         ctx.close()
 
