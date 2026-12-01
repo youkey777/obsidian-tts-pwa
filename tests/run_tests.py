@@ -1,4 +1,5 @@
 import base64, json, os, subprocess, sys, threading, time, http.server, functools, socketserver
+sys.stdout.reconfigure(encoding='utf-8')  # 日本語の記号で表示が止まらないように
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 前の版（比較用）は git から取り出す: python tests/run_tests.py [比較するコミット。既定 HEAD~1]
 OLD_REF = sys.argv[1] if len(sys.argv) > 1 else 'HEAD~1'
@@ -86,23 +87,59 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
 
-        # 0) 文の区切り方が前の版と同じか（読み上げ前処理は変えていない）
+        # 0) v68: 区切りと間（見出し・箇条書き・番号・表が前後の文とつながらない）
+        def segs_of(page, text, html=False):
+            if html:
+                text = page.evaluate('h => htmlClipboardToText(h)', text)
+            return page.evaluate('t => { loadText(t); return tts.segments.map((x,i)=>({x, ty: tts.segmentTypes[i], g: tts._gapAfter(i)})); }', text)
+        rd = lambda n: open(os.path.join(HERE, n), encoding='utf-8').read()
         ctx = browser.new_context()
         pg = ctx.new_page()
         pg.goto('http://127.0.0.1:8799/index.html'); pg.wait_for_timeout(300)
-        new_segs = pg.evaluate('t => { loadText(t); return tts.segments; }', SAMPLE)
-        pg.goto('http://127.0.0.1:8799/../obstts_old.html') if False else None
+        for label, name, html in (('平文', 'patterns_plain.txt', False), ('HTML', 'patterns_html.html', True), ('Markdown', 'patterns_markdown.md', False)):
+            r = segs_of(pg, rd(name), html)
+            xs = [e['x'] for e in r]
+            by = {e['x']: e for e in r}
+            h = '散歩ワーク1．まずは靴を玄関に出そうぜ！'
+            i = xs.index(h) if h in xs else -1
+            check(f'0 {label}: 見出しが1つの区切りで、前後の文とつながらない', i > 0 and r[i]['ty'] == 'heading' and xs[i-1].endswith('思うわけです。') and xs[i+1].startswith('さて、'), xs[:6])
+            check(f'0 {label}: 見出しの前0.9秒・あと0.6秒の間', i > 0 and r[i-1]['g'] == 0.9 and r[i]['g'] == 0.6, r[max(0,i-1):i+1])
+            check(f'0 {label}: 「…？」の中で文を切らない', '「三日坊主でも大丈夫？」みたいな方には参考になると思うわけです。' in xs, xs[:4])
+            check(f'0 {label}: 番号つきは1項目ずつ・番号を読む', all(k in xs for k in ('1、前の晩に靴を出す。', '2、起きたら水を飲む。', '3、５分だけ歩く。')) and by['1、前の晩に靴を出す。']['g'] == 0.5, xs[4:10])
+            check(f'0 {label}: 箇条書きは1項目ずつ・記号を読まない', 'Ａさんは、雨の日にやめてしまう。' in xs and 'Ｂさんは、寝坊するとやめてしまう。' in xs and not any(c in ''.join(xs) for c in '•●■・[]'.replace('・', '')), xs)
+            check(f'0 {label}: 出典の（R）を読まない・人名の「・」で切らない', 'さて、研究者のジョン・スミス先生は、次の３つの手順をすすめています。' in xs, xs[3:6])
+            if label != '平文':
+                check(f'0 {label}: 表は1行ずつ', all(k in xs for k in ('記録すること、記入例。', '家を出た時刻、6:40。', '歩いた時間、20分くらい。')), xs)
+                check(f'0 {label}: 入れ子の箇条書きも1項目ずつ', '平日だけ。' in xs and '休日は平気。' in xs, xs)
+            else:
+                check('0 平文: 行の途中の「•」と行末に残った番号を直す', all(k in xs for k in ('Ａさん＝天気を見たほうが良さそう。', 'Ｂさん＝起きる時刻を見たほうが良さそう。', '朝は深く眠っていることが多い。', '夜は眠りが浅くなりやすい。', '4、終わったら記録する。')), xs)
+                check('0 平文: 記号なしの見出しを見つける', by.get('はて？自分は何に困っているのか？', {}).get('ty') == 'heading' and by.get('「５分だけ歩く」の中身を調べる。', {}).get('ty') == 'heading', xs)
+            check(f'0 {label}: 行をまたいで文をつなげない（どの区切りも元の1行の中）', not any(('。' in x[:-1]) and ('ワーク1' in x and 'さて' in x) for x in xs))
+        r = segs_of(pg, SAMPLE)
+        check('0 これまでの見本ノートも読める（見出し・表・引用）', len(r) >= 8 and r[0]['ty'] == 'heading', [e['x'] for e in r][:4])
         ctx.close()
-        ctx = browser.new_context()
-        pg = ctx.new_page()
-        h2 = functools.partial(Q, directory=OLD_DIR)
-        s2 = socketserver.ThreadingTCPServer(('127.0.0.1', 8798), h2); s2.daemon_threads = True
-        threading.Thread(target=s2.serve_forever, daemon=True).start()
-        pg.goto('http://127.0.0.1:8798/old_index.html')
-        pg.wait_for_timeout(300)
-        old_segs = pg.evaluate('t => { loadText(t); return tts.segments; }', SAMPLE)
+
+        # 0b) 実際に作られる音（Android のまとめ再生）で、区切りの間に無音が入っているか
+        ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-migrated-v65': '1'})
+        load_and_play(page, text=rd('patterns_plain.txt'), wait_ms=4000)
+        m = page.evaluate("""async () => {
+          const buf = await (await fetch(tts._continuousUrl)).arrayBuffer();
+          const v = new DataView(buf); const sr = v.getUint32(24, true);
+          const pcm = new Int16Array(buf, 44);
+          const tl = tts._continuousTimeline; const out = [];
+          for (let k = 0; k < tl.length; k++) {
+            const a = Math.round(tl[k].end * sr);
+            const b = k + 1 < tl.length ? Math.round(tl[k+1].start * sr) : pcm.length;
+            let silent = true; for (let j = a; j < b; j++) if (pcm[j] !== 0) { silent = false; break; }
+            out.push({ i: tl[k].index, heard: +(((b - a) / sr) / tts.rate).toFixed(2), want: tts._gapAfter(tl[k].index), silent });
+          }
+          return out;
+        }""")
+        check('0b 音の中の無音が決めた長さどおり（聞こえる長さ）', len(m) >= 5 and all(abs(e['heard'] - e['want']) < 0.02 and e['silent'] for e in m), m)
+        check('0b 見出しの前に0.9秒の無音がある', any(e['heard'] >= 0.88 for e in m), m)
+        check('0b かたまりの最後にも間がある', m[-1]['heard'] > 0.2, m[-1])
+        check('0b 画面のエラーなし', not errors, errors)
         ctx.close()
-        check('文の区切りが前の版と同じ', new_segs == old_segs, f'old={len(old_segs)} new={len(new_segs)}')
 
         # 1) Android・VOICEVOX 正常 → まとめ再生（画面ロック用）で読み、エラーなし
         ctx, page, calls, errors = make_page(browser, ANDROID_UA, {'obs-tts-provider': 'voicevox', 'obs-tts-voicevox-key': 'VVKEY', 'obs-tts-google-tts-key': 'GKEY', 'obs-tts-migrated-v65': '1'})
