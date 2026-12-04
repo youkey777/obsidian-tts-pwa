@@ -470,7 +470,7 @@
 <div id="app">
 
   <div id="header">
-    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v68</span>
+    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v69</span>
     <span id="note-title">共有またはテキストを貼り付けて開始</span>
     <button id="btn-clear" title="クリア" style="display:none; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#94a3b8; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0;">クリア</button>
   </div>
@@ -695,6 +695,10 @@ function preprocessMarkdown(raw) {
   // 引用番号 [1][2]
   t = t.replace(/\[\d+\]/g, '');
 
+  // v69: 「#1」「＃２」（連載の回）は「第1回」と読む（「いげた」と読まれるのを防ぐ）
+  t = t.replace(/(?<=([^\s#＃]))[#＃]([0-9０-９]+)(?=(.?))/g, (m, before, n, after) =>
+    (/[(（,，、「『]/.test(before) ? '' : '、') + '第' + n + '回' + (after === '「' || after === '『' ? '、' : ''));
+
   // ハッシュタグ行（ニュースノートで多用）
   t = t.replace(/^#[^\s#][^\n]*$/gm, '');
   t = t.replace(/ #[\w぀-鿿゠-ヿ一-鿿]+/g, '');
@@ -722,7 +726,7 @@ function preprocessMarkdown(raw) {
     cells.split('|')
       .map(c => c.trim())
       .filter(c => c && !/^[-:\s]+$/.test(c))
-      .join('、').replace(/([^。！？!?])$/, '$1。')
+      .join('、').replace(/([^。！？!?])$/, '$1。').replace(/^(?=.)/, '\x04')
   );
 
   // 区切り線
@@ -731,22 +735,177 @@ function preprocessMarkdown(raw) {
   // v68: チェックボックスの記号「[ ]」「[x]」は読まない
   t = t.replace(/^([ \t]*[-*+][ \t]+)\[[ xX]\][ \t]+/gm, '$1');
 
+  // v69: 枠線の無い表を見つける（Webのコピーでは表が「列の名前がくっついた1行＋空行で区切った行のかたまり」になる）。
+  //   例: 「記録すること記入例」⏎⏎「寝つくまでの時間」⏎「20分くらい」⏎⏎「…」⏎「…」
+  //   ・1行目（列の名前がくっついた行）は意味が取れないので読まない
+  //   ・表の1行分のマスは「。」でつないで1行にする（行ごとに区切って読み、行の中は短い間）
+  const LISTY = /^(?:[・•·‧∙●○◦▪▫►▻▶▷◆◇■□→\-\*\+>|]|\d+[.．)）][ \t　 ])/;
+  const blankLine = x => x === undefined || !x.trim();
+  {
+    const lines = t.split('\n');
+    const blocks = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (blankLine(lines[i])) continue;
+      let j = i;
+      while (j + 1 < lines.length && !blankLine(lines[j + 1])) j++;
+      blocks.push({ s: i, e: j, rows: lines.slice(i, j + 1).map(x => x.trim()) });
+      i = j;
+    }
+    const cellOK = c => c.length <= 120 && c.charCodeAt(0) !== 2 && !LISTY.test(c);
+    const headerOK = b => b.rows.length === 1 && b.rows[0].length <= 60 && cellOK(b.rows[0]) && !b.rows[0].includes('。') && !/[、，,：:]$/.test(b.rows[0]);
+    for (let b = 0; b < blocks.length - 1; b++) {
+      if (!headerOK(blocks[b])) continue;
+      const k = blocks[b + 1].rows.length;
+      if (k < 2) continue;
+      let n = 0;
+      while (b + 1 + n < blocks.length && blocks[b + 1 + n].rows.length === k && blocks[b + 1 + n].rows.every(cellOK)) n++;
+      if (n < 2 && !(n === 1 && k >= 3)) continue;
+      // 4列以上で中身が短い値ばかり（日付・時刻・回数など）の表は、列の名前が無いと何の値か分からないので、くっついた1行目も読む
+      const allCells = []; for (let r = 1; r <= n; r++) allCells.push(...blocks[b + r].rows);
+      const shortData = k >= 4 && allCells.reduce((a, c) => a + c.length, 0) / allCells.length <= 12;
+      // くっついた列の名前を、名前によくある終わり方（時間・回数・こと・感覚…）で切ってみる。列の数とぴったり合えば、値と組にして読む
+      let names = null;
+      if (shortData) {
+        const h = blocks[b].rows[0];
+        const END = /(日付|日時|時間|時刻|回数|こと|感覚|内容|理由|結果|対策|方法|項目|名前|気分|天気|場所|メモ|状態|感想|目標|予定|実際|点数|評価|金額|人数|備考|曜日)/g;
+        const cuts = []; let m;
+        while ((m = END.exec(h))) { const e = m.index + m[0].length; if (e < h.length && h.length - e >= 2) cuts.push(e); }
+        if (cuts.length === k - 1 && h.length >= 2 * k) {
+          const ns = []; let s0 = 0; for (const c of cuts) { ns.push(h.slice(s0, c)); s0 = c; } ns.push(h.slice(s0));
+          if (ns.every(x => x.length >= 2)) names = ns;
+        }
+      }
+      lines[blocks[b].s] = (shortData && !names) ? '\x04' + blocks[b].rows[0] + '。' : '';
+      for (let r = 1; r <= n; r++) {
+        const blk = blocks[b + r];
+        let cells = blk.rows.slice();
+        const parts = c => c.split(/[ \t\u3000]*／[ \t\u3000]*/);
+        // 「ベッドに入った時刻／眠ろうとした時刻」「23:30／0:00」のように左右が同じ数に分かれる2列の行は、組にして読む
+        if (names) {
+          // 「日付、7月6日。就寝時間、23時30分。」のように列の名前と値を組にする
+          cells = cells.map((c, q) => names[q] + '、' + c);
+        } else if (k === 2 && parts(cells[0]).length >= 2 && parts(cells[0]).length === parts(cells[1]).length) {
+          const a = parts(cells[0]), v = parts(cells[1]);
+          cells = a.map((x, q) => x + 'は、' + v[q]);
+        } else {
+          // 「すぐ眠れた／時間がかかった」のような言葉の選択肢は「…、または…」と読む（数字の並びはそのまま）
+          cells = cells.map(c => { const ps = parts(c); return ps.length >= 2 && !ps.some(x => /^[0-9０-９:：.．%％]+$/.test(x)) ? ps.slice(0, -1).join('、') + '、または' + ps[ps.length - 1] : c; });
+        }
+        const row = cells.map(c => /[。！？!?]$/.test(c) ? c : c.replace(/[、，,]$/, '') + '。').join('\x05');
+        for (let x = blk.s; x <= blk.e; x++) lines[x] = '';
+        lines[blk.s] = '\x04' + row;
+      }
+      b += n;
+    }
+    t = lines.join('\n');
+  }
+
+  // v69: 「…試すなら、たとえば、」⏎⏎「例1」⏎「例2」⏎⏎「ぐらいでOK。」のように、例のかたまりをはさんで1つの文が割れたものを1行に戻す
+  //   （割れたままだと「たとえば。」で長く止まり、「ぐらいでOK。」が前とつながらない）
+  {
+    const lines = t.split('\n');
+    const nb = (i, d) => { for (let j = i + d; j >= 0 && j < lines.length; j += d) if (!blankLine(lines[j])) return j; return -1; };
+    for (let i = 0; i < lines.length; i++) {
+      const s = (lines[i] || '').trim();
+      if (!s || !/[、，,]$/.test(s)) continue;
+      const a = nb(i, 1); if (a < 0) continue;
+      let e = a; while (e + 1 < lines.length && !blankLine(lines[e + 1])) e++;
+      if (e - a + 1 > 4) continue;
+      const ex = lines.slice(a, e + 1).map(x => x.trim());
+      if (ex.some(x => x.length > 80 || LISTY.test(x))) continue;
+      const z = nb(e, 1); if (z < 0) continue;
+      const tail = lines[z].trim();
+      if (!/^(ぐらい|くらい|程度|みたいな|といった|などと?|という|って)/.test(tail)) continue;
+      lines[i] = s + ex.map((x, q) => q === ex.length - 1 ? x.replace(/[。、]$/, '') + '、' : (/[。！？!?]$/.test(x) ? x : x + '。')).join('') + tail;
+      for (let x = a; x <= z; x++) lines[x] = '';
+      i = z;
+    }
+    t = lines.join('\n');
+  }
+
+  // v69: 1つの文が空行で3つに割れたもの（「…見たいのは。」⏎「「…」に加えて、「…」」⏎「になります。」）を1行に戻す
+  {
+    const lines = t.split('\n');
+    const nb = (i, d) => { for (let j = i + d; j >= 0 && j < lines.length; j += d) if (!blankLine(lines[j])) return j; return -1; };
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].trim();
+      if (!/^(に|と)なります/.test(s)) continue;
+      const m = nb(i, -1);
+      if (m < 0 || lines[m].trim().length > 60 || /[。！？!?]$/.test(lines[m].trim())) continue;
+      let head = lines[m].trim() + s;
+      lines[i] = ''; lines[m] = head;
+      const q = nb(m, -1);
+      if (q >= 0 && /のは[。、]$/.test(lines[q].trim())) { lines[q] = lines[q].trim().replace(/のは[。、]$/, 'のは、') + head; lines[m] = ''; }
+    }
+    t = lines.join('\n');
+  }
+
   // v68: 「#」の付いていない見出し行を見つける（Webからのコピーは見出しがただの短い行になる）。
   //   前が空行・40字以内・文の終わりの記号で終わらない・箇条書きでない行を見出しとして扱い、
   //   前後に長めの間を入れる（本文とつながって聞こえるのを防ぐ）。
+  // v69: ただし、同じような短い行が空行をはさんで続くとき・前の行が「、」「：」で終わるときは、
+  //   記号の無い箇条書きの1項目として扱う（見出し扱いだと項目ごとに長い間が入って間延びする）。
+  //   「ワーク１．」「候補1.」「ステップ2」「①」のような番号つきの見出しは、そのまま見出し。
   {
     const lines = t.split('\n');
-    const blank = x => x === undefined || !x.trim();
-    const LISTY = /^(?:[・•·‧∙●○◦▪▫►▻▶▷◆◇■□→\-\*\+>|]|\d+[.．)）][ \t　 ])/;
+    const blank = blankLine;
+    const FORCE_HEAD = /^(?:[①-⑳]|(?:候補|ステップ|STEP|Step|ワーク|チェック|ポイント|パート|第)[ \t　]*[0-9０-９一二三四五六七八九十]|.{0,20}ワーク[ \t　]*[0-9０-９])/;
     let last = -1;
     for (let i = lines.length - 1; i >= 0; i--) if (!blank(lines[i])) { last = i; break; }
+    let firstNB = 0; while (firstNB < lines.length && blank(lines[firstNB])) firstNB++;
+    const isCand = i => {
+      const s = (lines[i] || '').trim();
+      if (!s || s.charCodeAt(0) === 2) return false;
+      if (i > 0 && !blank(lines[i - 1])) return false;
+      if (s.length > (i === firstNB ? 80 : 40) || LISTY.test(s)) return false;
+      return !(/[。、，,．.…：:]$/.test(s) || s.includes('。'));
+    };
+    const cand = lines.map((_, i) => i < last && isCand(i));
+    const single = i => (i + 1 >= lines.length || blank(lines[i + 1]));
+    const prevNB = i => { for (let j = i - 1; j >= 0; j--) if (!blank(lines[j])) return j; return -1; };
+    const nextNB = i => { for (let j = i + 1; j < lines.length; j++) if (!blank(lines[j])) return j; return -1; };
+    const listMate = j => j >= 0 && cand[j] && single(j) && !FORCE_HEAD.test(lines[j].trim());
+    const out = lines.slice();
     for (let i = 0; i < last; i++) {
+      if (!cand[i]) continue;
       const s = lines[i].trim();
-      if (!s || s.charCodeAt(0) === 2) continue;
-      if (i > 0 && !blank(lines[i - 1])) continue;
-      if (s.length > 40 || LISTY.test(s)) continue;
-      if (/[。、，,．.…：:]$/.test(s) || s.includes('。')) continue;
-      lines[i] = '\x02' + s + (/[！？!?]$/.test(s) ? '' : '。');
+      const p = prevNB(i), n = nextNB(i);
+      const force = FORCE_HEAD.test(s);
+      const inRun = single(i) && (listMate(p) || listMate(n));
+      const afterIntro = p >= 0 && /[、，,：:]$/.test(lines[p].trim());
+      const end = /[！？!?]$/.test(s) ? '' : '。';
+      out[i] = (!force && (inRun || afterIntro)) ? '\x04' + s + end : '\x02' + s + end;
+    }
+    t = out.join('\n');
+  }
+
+  // v69: 記号の無い箇条書き（「。」で終わる短い行が空行をはさんで並ぶ）を見つけて \x04 を付ける。
+  //   前の行が「たとえば、」「以下の４つ…です。」のような前置き、または後ろが「みたいな…」「といった…」で受けているときだけ。
+  //   付けると、箇条書きが終わって本文に戻るところに長めの間が入る（どこまでが項目か耳で分かる）。
+  {
+    const lines = t.split('\n');
+    const blank = blankLine;
+    const ok = i => {
+      const s = (lines[i] || '').trim();
+      if (!s || s.charCodeAt(0) === 2 || s.charCodeAt(0) === 4 || s.length > 80 || LISTY.test(s)) return false;
+      if (isIntro(s)) return false;
+      // 本文の話し言葉（「…ですね。」「…ますんで。」）で終わる行は項目ではない（本文まで項目に数えないため）
+      if (/(です|ます|ません|ね|よ|な|わ|っす|しょう|ください|ませ|んで|けど|から)[。！!？?]?$/.test(s)) return false;
+      return (i === 0 || blank(lines[i - 1])) && (i + 1 >= lines.length || blank(lines[i + 1]));
+    };
+    const isIntro = s => /[、，,：:]$/.test(s) || (/(以下|次の|つぎの|こんな|下記)/.test(s) && /(ます|です|ょう|さい|ませ)[。！!]$/.test(s));
+    const nb = (i, d) => { for (let j = i + d; j >= 0 && j < lines.length; j += d) if (!blank(lines[j])) return j; return -1; };
+    for (let i = 0; i < lines.length; i++) {
+      if (!ok(i)) continue;
+      const run = [i];
+      let j = nb(i, 1);
+      while (j >= 0 && ok(j)) { run.push(j); j = nb(j, 1); }
+      const before = nb(i, -1) >= 0 ? lines[nb(i, -1)].trim() : '';
+      const after = j >= 0 ? lines[j].trim().replace(/^[\x02\x04]/, '') : '';
+      const intro = isIntro(before);
+      const tail = /^(みたいな|といった|って|などの?|という|ような|のような|と|になります)/.test(after);
+      if (run.length >= 2 && (intro || tail)) for (const k of run) lines[k] = '\x04' + lines[k].trim();
+      i = run[run.length - 1];
     }
     t = lines.join('\n');
   }
@@ -759,20 +918,20 @@ function preprocessMarkdown(raw) {
   const BULLET_RE = /^[ \t　 ]*[・•·‧∙●○◦▪▫►▻▶▷◆◇■□→]+[ \t　 ]*([^\n]*?)[ \t　 ]*$/gm;
   t = t.replace(BULLET_RE, (_, body) => {
     if (!body) return '';
-    if (/[。！？．.!?]$/.test(body)) return body;
-    return body.replace(/[、,]$/, '') + '。';
+    if (/[。！？．.!?]$/.test(body)) return '\x04' + body;
+    return '\x04' + body.replace(/[、,]$/, '') + '。';
   });
   // 既存リスト記号（マークダウン形式）も同様に処理
   t = t.replace(/^[ \t　 ]*[\-\*\+][ \t　 ]+([^\n]*?)[ \t　 ]*$/gm, (_, body) => {
     if (!body) return '';
-    if (/[。！？．.!?]$/.test(body)) return body;
-    return body.replace(/[、,]$/, '') + '。';
+    if (/[。！？．.!?]$/.test(body)) return '\x04' + body;
+    return '\x04' + body.replace(/[、,]$/, '') + '。';
   });
   // v68: 番号つきリストは番号を残して読む（「1、…。」「2、…。」）
   t = t.replace(/^[ \t　 ]*(\d+)[.．][ \t　 ]+([^\n]*?)[ \t　 ]*$/gm, (_, n, body) => {
     if (!body) return '';
-    if (/[。！？．.!?]$/.test(body)) return n + '、' + body;
-    return n + '、' + body.replace(/[、,]$/, '') + '。';
+    if (/[。！？．.!?]$/.test(body)) return '\x04' + n + '、' + body;
+    return '\x04' + n + '、' + body.replace(/[、,]$/, '') + '。';
   });
 
   // v55: 上のリスト処理を擦り抜けた leading bullets（HTML抽出失敗で本文ノードが取れなかった残骸等）
@@ -780,6 +939,7 @@ function preprocessMarkdown(raw) {
   t = t.replace(/^[ \t　 ]*[・•·‧∙●○◦▪▫►▻▶▷◆◇■□→]+[ \t　 ]*/gm, '');
 
   // ふりがな（括弧内ひらがなのみ）を除去：「国会（こっかい）」→「国会」
+  //   ※v69: この下の「（…）を」の置き換えより先に行う
   // ※ 「（追い出すこと）」「（Citizens' Assembly）」等の説明文は残す
   t = t.replace(/（[ぁ-んー・]{2,}）/g, '');
 
@@ -794,6 +954,33 @@ function preprocessMarkdown(raw) {
   // ダッシュ・罫線系（連続も1個の読点に）
   // 数字隣接のダッシュ（−5℃ や 2026–2032 等）は符号・範囲表記なので保護
   t = t.replace(/(?<![0-9０-９])[‐-―−]+(?![0-9０-９])/g, '、');
+  // v69: 時刻「23:30」「0:00」は「23時30分」「0時」と読む（「れいじぇ」のような崩れを防ぐ）
+  t = t.replace(/(?<![0-9０-９:：.．\/])([0-9]{1,2})[:：]([0-5][0-9])(?![0-9:：])/g, (m, h, mm) => +h > 24 ? m : h + '時' + (+mm ? (+mm) + '分' : ''));
+  // v69: 「４／10」（10点のうち4）は「10分の4」と読む（「よん、じゅう」と読まれるのを防ぐ）。分子が分母より小さいときだけ
+  t = t.replace(/([0-9０-９]{1,3})[ \t\u3000]*／[ \t\u3000]*([0-9０-９]{1,3})(?![0-9０-９])/g, (m, a, b) => {
+    const z = s => +s.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0));
+    if (z(a) >= z(b)) return m;
+    return [5, 10, 100].includes(z(b)) ? b + '点中' + a : b + '分の' + a;
+  });
+  // v69: 短いカッコのすぐ後ろに助詞が続くときは、カッコを外して間を1つにする
+  //   「自然の香り（精油やアロマストーン）を枕元に」→「自然の香り、精油やアロマストーンを枕元に」（「）を」の前で切れて聞こえるのを防ぐ）
+  t = t.replace(/[ \t\u3000]*（([^（）\n]{1,20})）(?=[をにがはでとのへも])/g, (m, x) => /^[ぁ-んー・]+$/.test(x) ? m : '、' + x);
+  // v69: 数字の範囲「20〜24℃」「2〜3時間」は「20から24度」「2から3時間」と読む（「〜」が読まれず数字がくっつくのを防ぐ）
+  t = t.replace(/([0-9０-９])[ \t]*[〜～][ \t]*(?=[0-9０-９])/g, '$1から');
+  t = t.replace(/℃/g, '度');
+  t = t.replace(/±/g, 'プラスマイナス');
+  // v69: 日付「7/6」は「7月6日」と読む（「6分の7」と読まれるのを防ぐ）。後ろが区切りのときだけ（分数「1/3の」は残す）
+  t = t.replace(/(?<![0-9０-９\/.])(1[0-2]|[1-9])\/(3[01]|[12][0-9]|[1-9])(?![0-9０-９\/])(?=$|[ \t\u3000、。,.）)（(〜～]|まで|から)/gm, '$1月$2日');
+  // v69: 「寒すぎる or 暑すぎる」の or は「または」と読む（「オーアール」と読まれるのを防ぐ）
+  t = t.replace(/[ \t\u3000]+(?:or|OR)[ \t\u3000]+(?=[^\x00-\x7F])/g, '、または');
+  // v69: 文の中の矢印「YouTube30分→読書」「逆効果 → ほんのり」は間にする（矢印は読まれず語がくっつく）
+  t = t.replace(/(?<=\S)[ \t\u3000]+[→⇒➡][ \t\u3000]+(?=\S)/g, '、');
+  t = t.replace(/(\S)[→⇒➡](?=\S)/g, (m, c, off, all) => /(あと|後|て|で|たら)$/.test(all.slice(Math.max(0, off - 3), off + 1)) ? c + '、' : c + '、そのあと');
+  // v69: 「…と◎」「…なども◎」の◎は「良い」と読む（読み飛ばされて文が途中で終わるのを防ぐ）
+  t = t.replace(/(?<=[^\s◎])◎/g, '良い');
+  // v69: 【見出し】のあとに本文が続くときは間を入れる（「要因体」のようにくっつくのを防ぐ）
+  t = t.replace(/【([^】\n]+)】[ \t\u3000]*(?=[^\s。、！？!?])/g, '$1。');
+  t = t.replace(/【([^】\n]+)】/g, '$1');
   // 全角スラッシュ・全角縦棒（前後の余分なスペースも吸収。改行は保持）
   t = t.replace(/[ \t　]*[／｜][ \t　]*/g, '、');
   // ASCIIスラッシュ・縦棒（前後にスペースがある区切り用途のみ）
@@ -812,6 +999,14 @@ function preprocessMarkdown(raw) {
   t = t.replace(/[”〟]/g, '」');
   // 直線ダブルクォート " (U+0022) はペアで「と」へ
   t = t.replace(/"([^"\n]*)"/g, '「$1」');
+  // v69: 「ワーク1．まずは」「候補1. 起床時刻」の番号のあとの点は間にする（「ワークに」と聞こえるのを防ぐ）
+  t = t.replace(/(?<=[^\s0-9０-９.．])([0-9０-９]{1,3})[.．](?=[ \t\u3000]*[^\s0-9０-９.．])[ \t\u3000]*/g, '$1、');
+  // v69: 「Ａさん＝…」の「＝」は読まれず名前と文がくっつくので、間にする
+  t = t.replace(/[ \t\u3000]*＝[ \t\u3000]*/g, '、');
+  // v69: 「「短かった」「たぶん…」」のように続くかぎかっこの間に短い間を入れる
+  t = t.replace(/」「/g, '」、「');
+  // v69: 「「起床時間を固定しよう！」とか」の「！」は、文が続くときは外す（声がそこで文の終わりのように止まるため）
+  t = t.replace(/[！!]+(?=」(?![。\n]|$))/g, '');
   // ラベル形式のコロン: ラベル先頭が日本語文字 + コロン直前が数字以外（時刻 12:30 や比率 3:1 等は除外）
   t = t.replace(/([぀-ゟ゠-ヿ一-鿿々〆ヵヶ][^：:\n、]{0,29})(?<![0-9０-９])[：:][ \t　]*/g, '$1、');
   // セミコロン
@@ -821,7 +1016,10 @@ function preprocessMarkdown(raw) {
   // 丸数字・囲み英数字の直後に読点を挿入（①概念 → ①、概念）
   // 対象: ①-⑳ ⓪ ⓫-⓴ ⓵-⓾ ⓿ Ⓐ-Ⓩ ⓐ-ⓩ ㉑-㉟ ㊱-㊿ ❶-❿ ➀-➉ ➊-➓
   // 既に区切り記号（句読点・括弧・ピリオド等）が続く場合は挿入しない
-  t = t.replace(/([①-⓿❶-➓㉑-㉟㊱-㊿]+)(?=[^\s、。！？.．,)）」』(（「『])/g, '$1、');
+  t = t.replace(/([①-⓿❶-➓㉑-㉟㊱-㊿]+)[ \t\u3000]+(?=[^\s、。！？.．,)）])/g, '$1、');  // v69: 「⑦ 「寝る前…」」のように空白のあとは何が来ても間を入れる
+  t = t.replace(/([①-⓿❶-➓㉑-㉟㊱-㊿]+)[ \t\u3000]*(?=[^\s、。！？.．,)）」』(（「『])/g, '$1、');
+  // v69: 日本語の中の半角カンマ「(第1回,第2回)」は読点にする（数字の桁区切り 1,000 は残す）
+  t = t.replace(/(?<![0-9]),|,(?![0-9])/g, '、');
   // 読点直後のスペースを除去（改行は保持）
   t = t.replace(/、[ \t　]+/g, '、');
   // 連続読点を整理
@@ -1973,52 +2171,71 @@ class TTSEngine {
     const raw = [];
     let para = 0;
     const speakable = x => /[\p{L}\p{N}]/u.test(x);
+    // v69: とても長い文だけ、まん中に近い「、」で分ける（「、」ごとに切ると文の途中で毎回声が下がって途切れて聞こえる）
+    const LONG = 150;
+    const halve = s => {
+      if (s.length <= LONG) return [s];
+      const cuts = []; for (let k = 0; k < s.length - 1; k++) if (s[k] === '、') cuts.push(k + 1);
+      if (!cuts.length) return [s];
+      let best = cuts[0]; for (const c of cuts) if (Math.abs(c - s.length / 2) < Math.abs(best - s.length / 2)) best = c;
+      return [...halve(s.slice(0, best).trim()), ...halve(s.slice(best).trim())].filter(Boolean);
+    };
     for (const line of text.split(/\n+/)) {
-      const p = line.trim();
+      let p = line.trim();
       if (!p) continue;
       para++;
+      // v69: 箇条書き・表の1行（preprocessMarkdown が先頭に \x04 を付ける）
+      const isList = p.charCodeAt(0) === 4;
+      if (isList) p = p.slice(1).trim();
       if (p.charCodeAt(0) === 0x02) {
         const clean = p.slice(1).trim();
         if (speakable(clean)) raw.push({ text: clean, type: 'heading', para, brk: 'para' });
         continue;
       }
       const start = raw.length;
-      for (const s of this._splitSentences(p)) {
-        const s1 = s.trim();
-        if (!s1 || !speakable(s1)) continue;
-        if (s1.length > 80) {
-          // 80文字を超える文は「、」でも分けて息継ぎを作る
-          const subs = s1.split(/(?<=、)\s*/).map(x => x.trim()).filter(x => x && speakable(x));
-          subs.forEach((t, k) => raw.push({ text: t, type: 'normal', para, brk: k < subs.length - 1 ? 'clause' : 'sentence' }));
-        } else {
-          raw.push({ text: s1, type: 'normal', para, brk: 'sentence' });
+      // v69: 表の1行は \x05 でマスに分かれている。マスの境目では文をつなげず、少し長めの間を入れる
+      const cells = p.split('\x05');
+      cells.forEach((cellText, cell) => {
+        const before = raw.length;
+        for (const s of this._splitSentences(cellText)) {
+          const s1 = s.trim();
+          if (!s1 || !speakable(s1)) continue;
+          if (s1.length > LONG) {
+            const subs = halve(s1).filter(x => speakable(x));
+            subs.forEach((t, k) => raw.push({ text: t, type: 'normal', para, cell, list: isList, table: isList && cells.length > 1, brk: k < subs.length - 1 ? 'clause' : 'sentence' }));
+          } else {
+            raw.push({ text: s1, type: 'normal', para, cell, list: isList, table: isList && cells.length > 1, brk: 'sentence' });
+          }
         }
-      }
+        if (raw.length > before && cells.length > 1) raw[raw.length - 1].brk = 'cell';
+      });
       if (raw.length > start) raw[raw.length - 1].brk = 'para';
     }
     this.segments = [];
     this.segmentTypes = [];
     this.segmentBreaks = [];
+    this.segmentLists = [];
+    this.segmentTables = [];
     let acc = null;
     const flush = () => {
       if (!acc) return;
-      this.segments.push(acc.text); this.segmentTypes.push('normal'); this.segmentBreaks.push(acc.brk);
+      this.segments.push(acc.text); this.segmentTypes.push('normal'); this.segmentBreaks.push(acc.brk); this.segmentLists.push(!!acc.list); this.segmentTables.push(!!acc.table);
       acc = null;
     };
     for (const r of raw) {
       if (r.type === 'heading') {
         flush();
-        this.segments.push(r.text); this.segmentTypes.push('heading'); this.segmentBreaks.push('para');
+        this.segments.push(r.text); this.segmentTypes.push('heading'); this.segmentBreaks.push('para'); this.segmentLists.push(false); this.segmentTables.push(false);
         continue;
       }
-      if (acc && acc.para === r.para && acc.text.length < 30 && acc.text.length + r.text.length < 80) {
+      if (acc && acc.para === r.para && acc.cell === r.cell && acc.brk !== 'cell' && acc.text.length < 30 && acc.text.length + r.text.length < 80) {
         // 同じ行の短い文だけ結合（30文字未満かつ合わせて80文字未満）
         if (!/[。！？、．,.!?:：」』）)]$/.test(acc.text)) acc.text += '、';
         acc.text += r.text;
         acc.brk = r.brk;
       } else {
         flush();
-        acc = { text: r.text, para: r.para, brk: r.brk };
+        acc = { text: r.text, para: r.para, cell: r.cell, brk: r.brk, list: r.list, table: r.table };
       }
       if (acc.text.length >= 200) flush();
     }
@@ -2028,10 +2245,20 @@ class TTSEngine {
   // v68: i番目のあとに入れる無音の長さ（秒・耳で聞く長さ）
   _gapAfter(i) {
     if (i >= this.segments.length - 1) return 0;
-    if (this.segmentTypes[i + 1] === 'heading') return 0.9;   // 見出しの前
-    if (this.segmentTypes[i] === 'heading') return 0.6;       // 見出しのあと
+    if (this.segmentTypes[i + 1] === 'heading') return 1.1;   // 見出しの前（v69: 0.9→1.1）
+    if (this.segmentTypes[i] === 'heading') return 0.7;       // 見出しのあと（v69: 0.6→0.7）
     const b = (this.segmentBreaks || [])[i];
+    const L = this.segmentLists || [];
+    const T = this.segmentTables || [];
+    if (b === 'para' && T[i] && !L[i + 1]) return 1.2;         // v69: 表が終わって本文に戻るところ
+    if (b === 'para' && T[i]) return 0.9;                      // v69: 表の行の変わり目（行の中のマスの間よりはっきり長く）
+    if (b === 'para' && L[i] && !L[i + 1]) return 0.9;         // v69: 箇条書きが終わって本文に戻るところ
+    if (b === 'para' && L[i] && L[i + 1]) {                    // v69: 箇条書きの項目の変わり目
+      const S = this.segments;
+      return (S[i].length <= 10 && S[i + 1].length <= 10) ? 0.35 : 0.7;  // 「朝の光」「飲酒」のような短い語の並びはテンポよく
+    }
     if (b === 'para') return 0.5;                              // 段落・箇条書き・表の行の変わり目
+    if (b === 'cell') return 0.25;                             // v69: 表の1行の中のマスの変わり目（1行がひとまとまりに聞こえる長さ）
     if (b === 'clause') return 0.12;                           // 長い文の途中の息継ぎ
     return 0.25;                                               // 同じ段落の次の文
   }
@@ -2475,6 +2702,8 @@ function clearText() {
   tts.segments = [];
   tts.segmentTypes = [];
   tts.segmentBreaks = [];
+  tts.segmentLists = [];
+  tts.segmentTables = [];
   renderSegments([]);
   updateHighlight(-1);
   updatePlayBtn();
