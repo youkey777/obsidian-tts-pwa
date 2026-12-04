@@ -470,7 +470,7 @@
 <div id="app">
 
   <div id="header">
-    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v69</span>
+    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v70</span>
     <span id="note-title">共有またはテキストを貼り付けて開始</span>
     <button id="btn-clear" title="クリア" style="display:none; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#94a3b8; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0;">クリア</button>
   </div>
@@ -735,6 +735,104 @@ function preprocessMarkdown(raw) {
   // v68: チェックボックスの記号「[ ]」「[x]」は読まない
   t = t.replace(/^([ \t]*[-*+][ \t]+)\[[ xX]\][ \t]+/gm, '$1');
 
+  // v69: スマホのコピーで番号つきの項目がくっついたもの「1.まとめて組：…やる2.小分け組：…やる3.対照群：…」を、
+  //   次の番号（1の次は2、2の次は3）の前で行に分ける。順番どおりに続く番号のときだけ切るので「20回」などは切らない
+  t = t.split('\n').map(line => {
+    const m = line.match(/^[ \t\u3000\u00a0]*(\d{1,2})[.．]/);
+    if (!m) return line;
+    let n = +m[1], pos = m[0].length, start = 0;
+    const parts = [];
+    for (;;) {
+      const re = new RegExp('(?<=[^0-9０-９\\s])' + (n + 1) + '[.．](?=[^0-9０-９\\s.．])', 'g');
+      re.lastIndex = pos;
+      const f = re.exec(line);
+      if (!f) break;
+      parts.push(line.slice(start, f.index)); start = f.index; pos = f.index + f[0].length; n++;
+    }
+    parts.push(line.slice(start));
+    return parts.join('\n');
+  }).join('\n');
+
+  // v69: 数字の表が1行（または1行ずつ）にくっついたもの
+  //   「指標対照群小分け組まとめて組1RM・スミスマシン（kg）+12+33+41アイソメトリック…（kg）+12+40+48…」を
+  //   「1RM・スミスマシンは、対照群がプラス12キログラム、小分け組がプラス33キログラム、まとめて組がプラス41キログラム。」と読む。
+  //   ・+12 / −3.8 のような符号つきの数字が2つ以上並ぶ所を「1行分の値」とみなす
+  //   ・列の名前（対照群・小分け組…）は、記事の前の方の「名前：説明」の行から拾って切り分ける。拾えなければ値だけ区切って読む
+  {
+    const SN = '[+＋\\-−–－][0-9０-９]+(?:[.．][0-9０-９]+)?';
+    const RUN = new RegExp('(?:' + SN + '[ \\t\\u3000\\u00a0]*){2,}', 'g');
+    const ONE = new RegExp(SN, 'g');
+    const names = [...new Set([...t.matchAll(/^[ \t\u3000\u00a0]*(?:\d{1,2}[.．][ \t\u3000\u00a0]*)?([^\s：:、。「」（）()0-9]{2,12})[：:]/gm)].map(m => m[1]))];
+    const UNIT = { 'kg': 'キログラム', 'ｋｇ': 'キログラム', 'g': 'グラム', 'cm': 'センチ', 'mm': 'ミリ', '%': 'パーセント', '％': 'パーセント', '回': '回', '秒': '秒', '分': '分', '点': '点', '時間': '時間', '歳': '歳', '人': '人', 'kcal': 'キロカロリー', '日': '日' };
+    const sign = v => (/^[+＋]/.test(v) ? 'プラス' : 'マイナス') + v.slice(1);
+    const lines = t.split('\n');
+    const blank = x => !x || !x.trim();
+    const runs = s => [...s.matchAll(RUN)];
+    const endsRun = s => new RegExp('(?:' + SN + '[ \\t\\u3000\\u00a0]*){2,}$').test(s.trim());
+    for (let i = 0; i < lines.length; i++) {
+      if (blank(lines[i]) || !endsRun(lines[i])) continue;
+      // 表の行（値で終わる行）を空行をはさんで集める
+      const rowIdx = [i];
+      let j = i + 1;
+      for (;;) { while (j < lines.length && blank(lines[j])) j++; if (j < lines.length && endsRun(lines[j])) { rowIdx.push(j); j++; } else break; }
+      let total = 0; for (const r of rowIdx) total += runs(lines[r]).length;
+      if (total < 2) continue;
+      // すぐ前の短い行が列の名前の行か（「。」が無く、値も無い）
+      let h = i - 1; while (h >= 0 && blank(lines[h])) h--;
+      const hdrLine = (h >= 0 && lines[h].trim().length <= 60 && !/[。、，,：:]$/.test(lines[h].trim()) && !lines[h].includes('。') && runs(lines[h]).length === 0) ? lines[h].trim() : null;
+      const T = rowIdx.map(r => lines[r].trim()).join('');
+      const rs = runs(T);
+      const vals = rs.map(r => r[0].match(ONE));
+      const m = vals[0].length;
+      if (!vals.every(v => v.length === m)) continue;
+      // 1行分の値の最後の数字が、次の行の名前の頭の数字とくっついていたら（「+481RM」）、同じ列のほかの行の桁数に合わせて切る
+      const intLen = v => v.slice(1).split(/[.．]/)[0].length;
+      const cut = rs.map(r => r.index + r[0].length);
+      for (let r = 0; r < rs.length - 1; r++) {
+        const v = vals[r][m - 1];
+        if (/[.．]/.test(v)) continue;
+        const want = Math.min(...vals.filter((_, q) => q !== r).map(x => intLen(x[m - 1])));
+        if (!isFinite(want) || intLen(v) <= want) continue;
+        const extra = intLen(v) - want;
+        // 切ったあとの次の行の頭（「1RM」）が、記事のほかの所にも出てくる言葉のときだけ切る
+        const head = v.slice(v.length - extra) + T.slice(cut[r], cut[r] + 2);
+        if (t.split(head).length - 1 < 2) continue;
+        vals[r][m - 1] = v.slice(0, v.length - extra);
+        cut[r] -= extra;
+      }
+      // 行の名前（値の前の文字）
+      const labels = rs.map((r, q) => T.slice(q === 0 ? 0 : cut[q - 1], r.index).trim());
+      // 列の名前を切り分ける
+      let cols = null;
+      const findCols = s => {
+        for (let p0 = 0; p0 < s.length; p0++) {
+          let p = p0; const used = [];
+          while (used.length < m) {
+            const nm = names.find(x => !used.includes(x) && s.startsWith(x, p));
+            if (!nm) break;
+            used.push(nm); p += nm.length;
+          }
+          if (used.length === m) return { cols: used, end: p };
+        }
+        return null;
+      };
+      if (hdrLine) { const f = findCols(hdrLine); if (f) cols = f.cols; }
+      else { const f = findCols(labels[0]); if (f) { cols = f.cols; labels[0] = labels[0].slice(f.end).trim(); } }
+      const out = labels.map((lb, q) => {
+        let unit = '';
+        const um = lb.match(/[（(]([^（）()]{1,6})[）)]$/);
+        if (um && (UNIT[um[1]] || /^[^\x00-\x7F（）()]{1,4}$/.test(um[1]))) { unit = UNIT[um[1]] || um[1]; lb = lb.slice(0, um.index).trim(); }
+        const vs = vals[q].map((v, c) => (cols ? cols[c] + 'が' : '') + sign(v) + unit);
+        return '\x04' + lb + 'は、' + vs.join('、') + '。';
+      });
+      if (hdrLine) lines[h] = '';
+      for (const r of rowIdx) lines[r] = '';
+      lines[i] = out.join('\n');
+      i = rowIdx[rowIdx.length - 1];
+    }
+    t = lines.join('\n');
+  }
+
   // v69: 枠線の無い表を見つける（Webのコピーでは表が「列の名前がくっついた1行＋空行で区切った行のかたまり」になる）。
   //   例: 「記録すること記入例」⏎⏎「寝つくまでの時間」⏎「20分くらい」⏎⏎「…」⏎「…」
   //   ・1行目（列の名前がくっついた行）は意味が取れないので読まない
@@ -910,6 +1008,29 @@ function preprocessMarkdown(raw) {
     t = lines.join('\n');
   }
 
+  // v69: 「時間がない日は…に切り替える：説明…マシなんで」のような「短い名前：説明」の行が2つ以上並ぶときは箇条書きの項目にする
+  //   （項目の終わりに「。」が無いと次の項目とつながって聞こえ、項目の変わり目の間も入らないため）
+  {
+    const lines = t.split('\n');
+    const blank = x => !x || !x.trim();
+    const item = s => { s = (s || '').trim(); return s.length <= 200 && s.charCodeAt(0) !== 2 && s.charCodeAt(0) !== 4 && /^[^：:。\n]{2,30}[：:]\S/.test(s); };
+    const nb = (i) => { for (let j = i + 1; j < lines.length; j++) if (!blank(lines[j])) return j; return -1; };
+    for (let i = 0; i < lines.length; i++) {
+      if (!item(lines[i]) || (i > 0 && !blank(lines[i - 1])) || (i + 1 < lines.length && !blank(lines[i + 1]))) continue;
+      const run = [i];
+      let j = nb(i);
+      while (j >= 0 && item(lines[j]) && (j + 1 >= lines.length || blank(lines[j + 1]))) { run.push(j); j = nb(j); }
+      if (run.length >= 2) for (const k of run) {
+        let s = lines[k].trim();
+        // 「時間がない日は…に切り替える：説明」のように見出しが長い（8字以上）ときは、見出しのあとで文を切る（説明とつながって1つの文に聞こえるため）
+        s = s.replace(/^([^：:。\n]{8,30})[：:]/, '$1。');
+        lines[k] = '\x04' + (/[。！？!?]$/.test(s) ? s : s.replace(/[、，,]$/, '') + '。');
+      }
+      i = run[run.length - 1];
+    }
+    t = lines.join('\n');
+  }
+
   // リスト記号を行ごと正規化（テキスト残す＋句読点補完で _buildSegments の結合を防ぐ）
   // - leading whitespace（半角・全角スペース・NBSP・タブ）を許容
   // - 複数種類の bullet 記号に対応
@@ -928,7 +1049,7 @@ function preprocessMarkdown(raw) {
     return '\x04' + body.replace(/[、,]$/, '') + '。';
   });
   // v68: 番号つきリストは番号を残して読む（「1、…。」「2、…。」）
-  t = t.replace(/^[ \t　 ]*(\d+)[.．][ \t　 ]+([^\n]*?)[ \t　 ]*$/gm, (_, n, body) => {
+  t = t.replace(/^[ \t　 ]*(\d+)[.．](?:[ \t　 ]+|(?=[^\d\s.．]))([^\n]*?)[ \t　 ]*$/gm, (_, n, body) => {
     if (!body) return '';
     if (/[。！？．.!?]$/.test(body)) return '\x04' + n + '、' + body;
     return '\x04' + n + '、' + body.replace(/[、,]$/, '') + '。';
@@ -971,6 +1092,8 @@ function preprocessMarkdown(raw) {
   t = t.replace(/±/g, 'プラスマイナス');
   // v69: 日付「7/6」は「7月6日」と読む（「6分の7」と読まれるのを防ぐ）。後ろが区切りのときだけ（分数「1/3の」は残す）
   t = t.replace(/(?<![0-9０-９\/.])(1[0-2]|[1-9])\/(3[01]|[12][0-9]|[1-9])(?![0-9０-９\/])(?=$|[ \t\u3000、。,.）)（(〜～]|まで|から)/gm, '$1月$2日');
+  // v69: 日数の「1日ずつ」「1日に2回」は「いちにち」と読む（声が日付の「ついたち」と読むのを防ぐ。「12月1日」のような日付は残す）
+  t = t.replace(/(?<![月0-9０-９.．\/])[1１]日(?=(?:ずつ|に|中|で|のなか|の中|のうち|あたり|分|置き|おき|当たり|だけ|以上|以内|程度|くらい|ぐらい|ほど|間|かけて|[0-9０-９]+回))/g, 'いちにち');
   // v69: 「寒すぎる or 暑すぎる」の or は「または」と読む（「オーアール」と読まれるのを防ぐ）
   t = t.replace(/[ \t\u3000]+(?:or|OR)[ \t\u3000]+(?=[^\x00-\x7F])/g, '、または');
   // v69: 文の中の矢印「YouTube30分→読書」「逆効果 → ほんのり」は間にする（矢印は読まれず語がくっつく）
@@ -989,9 +1112,12 @@ function preprocessMarkdown(raw) {
   //   息継ぎ確保は _buildSegments の長文「、」分割で行う。
   //   ※ 行頭の bullet は BULLET_RE で既に処理済みのため、ここに残るのは本文中の中黒・bullet のみ
   //   対象: U+30FB（・）U+2022（•）U+00B7（·）U+2027（‧）U+2219（∙）
-  t = t.replace(/(?<=[ァ-ヶーA-Za-z])・(?=[ァ-ヶーA-Za-z])/g, '\x03');  // v68: 人名などの中の「・」は残す
+  // v68: 人名などの中の「・」は残す。v69: 長いカタカナ語どうし（「スミスマシン・スクワット」「1RM・スミスマシン」）は1語として続けて読む
+  //   （「・」で切れて別の語に聞こえるため。「PC・スマホ」「ニュース・ホラー」のような短い語の並びは今まで通り）
+  t = t.replace(/([ァ-ヶーA-Za-z0-9]+)・(?=([ァ-ヶーA-Za-z]+))/g, (m, a, b) => a + (/[ァ-ヶーA-Za-z]$/.test(a) ? (a.length >= 3 && b.length >= 4 ? '\x06' : '\x03') : '、'));
   t = t.replace(/[・•·‧∙]/g, '、');
   t = t.replace(/\x03/g, '・');
+  t = t.replace(/\x06/g, '');
   // ダブルクォート類を日本語の「」に変換（TTSが間を空けて読むようにする）
   // “ ” (U+201C/U+201D), 〝 〟 (U+301D/U+301F), " (U+0022) を 「 」 に置換
   // ※ シングルクォートは英語アポストロフィ（don't 等）と衝突するため対象外
@@ -1005,6 +1131,14 @@ function preprocessMarkdown(raw) {
   t = t.replace(/[ \t\u3000]*＝[ \t\u3000]*/g, '、');
   // v69: 「「短かった」「たぶん…」」のように続くかぎかっこの間に短い間を入れる
   t = t.replace(/」「/g, '」、「');
+  // v70: 「0時」は「零時」にして声に渡す（文の終わりの「0時。」が「れいじぇ」と崩れて聞こえることがあるため）
+  t = t.replace(/(?<![0-9０-９.．:：])[0０]時/g, '零時');
+  // v70: 文の途中のかぎかっこの終わりの「？」（「〜のか？」の確認を／「なぜ？」って問題）は消して、閉じかっこのあとに短い間を入れる
+  //   （「？」で文が終わったように切れ、続きが「の」「を」「って」など助詞から急に始まって聞こえるため）
+  t = t.replace(/[？?]」(?=(?:の|を|と|って|は|が|に|で|も|という))/g, '」、');
+  // v69: 長めのかぎかっこ（8字以上）の終わりに「と」「は」「では」「を」「になります」が続くときは、閉じかっこのあとに短い間を入れる
+  //   （「「7時間半ベッドにいた」と「5時間…」では」が「いたと5時間…」と一続きに聞こえ、どこまでが引用か分からなくなるため）
+  t = t.replace(/「([^「」\n]{8,})」(?=(?:と|は|では|を|になります|になる))/g, '「$1」、');
   // v69: 「「起床時間を固定しよう！」とか」の「！」は、文が続くときは外す（声がそこで文の終わりのように止まるため）
   t = t.replace(/[！!]+(?=」(?![。\n]|$))/g, '');
   // ラベル形式のコロン: ラベル先頭が日本語文字 + コロン直前が数字以外（時刻 12:30 や比率 3:1 等は除外）
