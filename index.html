@@ -470,7 +470,7 @@
 <div id="app">
 
   <div id="header">
-    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v70</span>
+    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v71</span>
     <span id="note-title">共有またはテキストを貼り付けて開始</span>
     <button id="btn-clear" title="クリア" style="display:none; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#94a3b8; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0;">クリア</button>
   </div>
@@ -1135,7 +1135,7 @@ function preprocessMarkdown(raw) {
   t = t.replace(/(?<![0-9０-９.．:：])[0０]時/g, '零時');
   // v70: 文の途中のかぎかっこの終わりの「？」（「〜のか？」の確認を／「なぜ？」って問題）は消して、閉じかっこのあとに短い間を入れる
   //   （「？」で文が終わったように切れ、続きが「の」「を」「って」など助詞から急に始まって聞こえるため）
-  t = t.replace(/[？?]」(?=(?:の|を|と|って|は|が|に|で|も|という))/g, '」、');
+  t = t.replace(/[？?]+」(?=(?:の|を|と|って|は|が|に|で|も|という))/g, '」、');
   // v69: 長めのかぎかっこ（8字以上）の終わりに「と」「は」「では」「を」「になります」が続くときは、閉じかっこのあとに短い間を入れる
   //   （「「7時間半ベッドにいた」と「5時間…」では」が「いたと5時間…」と一続きに聞こえ、どこまでが引用か分からなくなるため）
   t = t.replace(/「([^「」\n]{8,})」(?=(?:と|は|では|を|になります|になる))/g, '「$1」、');
