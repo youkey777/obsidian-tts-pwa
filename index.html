@@ -3406,6 +3406,25 @@ if ('serviceWorker' in navigator) {
 window.addEventListener('load', async () => {
   loadCloudSettings();
   setupMediaSession();
+  const urlParams = new URLSearchParams(window.location.search);
+  const srcUrl = urlParams.get('src');
+  const srcTitle = urlParams.get('title') || '';
+  if (srcUrl && srcUrl.startsWith('https://research.tailf4341f.ts.net/dlab-tts/')) {
+    try {
+      showToast('記事を読み込んでいます...');
+      const resp = await fetch(srcUrl, { cache: 'no-store' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const rawText = await resp.text();
+      if (rawText && rawText.trim()) {
+        loadText(rawText, srcTitle);
+        showToast('記事を読み込みました ✓ 再生を押してください');
+        return;
+      }
+    } catch (e) {
+      console.error('dlab-tts src load error:', e);
+      showToast('読み込み失敗（Tailscale接続を確認してください）');
+    }
+  }
   const data = await readAndClearShare();
   if (data && (data.text || data.url)) {
     loadText(data.text || data.url, data.title);
