@@ -470,7 +470,7 @@
 <div id="app">
 
   <div id="header">
-    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v72</span>
+    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v73</span>
     <span id="note-title">共有またはテキストを貼り付けて開始</span>
     <button id="btn-clear" title="クリア" style="display:none; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#94a3b8; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0;">クリア</button>
   </div>
@@ -3409,7 +3409,40 @@ window.addEventListener('load', async () => {
   const urlParams = new URLSearchParams(window.location.search);
   const srcUrl = urlParams.get('src');
   const srcTitle = urlParams.get('title') || '';
-  if (srcUrl && srcUrl.startsWith('https://research.tailf4341f.ts.net/dlab-tts/')) {
+  // v73: パレオさんの記事は公開ブログ（Blogger）から直接読み込む。
+  //   家のPC（Tailscale）を通さないので、スマホの Tailscale・ローカルネットワークの許可・LINE の中の画面のどれでも本文が入る。
+  const blogId = urlParams.get('blog');
+  if (blogId && /^\d{10,25}$/.test(blogId)) {
+    showToast('記事を読み込んでいます...');
+    try {
+      const entry = await new Promise((resolve, reject) => {
+        const cb = '__obsBlog' + Date.now();
+        const s = document.createElement('script');
+        const timer = setTimeout(() => { delete window[cb]; s.remove(); reject(new Error('timeout')); }, 20000);
+        window[cb] = (d) => { clearTimeout(timer); delete window[cb]; s.remove(); resolve(d && d.entry); };
+        s.onerror = () => { clearTimeout(timer); delete window[cb]; reject(new Error('script error')); };
+        s.src = 'https://yuchrszk.blogspot.com/feeds/posts/default/' + blogId + '?alt=json-in-script&callback=' + cb;
+        document.head.appendChild(s);
+      });
+      const html = (entry && entry.content && entry.content.$t) || '';
+      const title = srcTitle || (entry && entry.title && entry.title.$t) || '';
+      const doc = new DOMParser().parseFromString(
+        html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d|tr|blockquote)>/gi, '\n$&'), 'text/html');
+      doc.querySelectorAll('script,style').forEach(n => n.remove());
+      const body = (doc.body.textContent || '').replace(/ /g, ' ').replace(/[（(]R[）)]/g, '')
+        .split('\n').map(l => l.trim()).filter(Boolean).join('\n\n');
+      if (body) {
+        loadText((title ? title + '\n\n' : '') + body, title);
+        showToast('記事を読み込みました ✓ 再生を押してください');
+        return;
+      }
+      throw new Error('empty');
+    } catch (e) {
+      console.error('blog load error:', e);
+      showToast('記事を読み込めませんでした。LINE の2通目の本文をコピーして「クリップボードから読み込む」を押してください', 10000);
+    }
+  }
+  if (srcUrl &&srcUrl.startsWith('https://research.tailf4341f.ts.net/dlab-tts/')) {
     // v72: LINE の中の画面では家のPC（Tailscale）へ取りに行けないので、Chrome（＝ホーム画面の ObsTTS アプリ）へ渡す
     if (/ Line\//i.test(navigator.userAgent) && /Android/i.test(navigator.userAgent)) {
       const u = new URL(location.href);
