@@ -470,7 +470,7 @@
 <div id="app">
 
   <div id="header">
-    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v71</span>
+    <span id="app-title">🎧 ObsTTS</span><span style="font-size:10px; color:var(--muted); margin-left:6px; opacity:0.7; font-weight:normal; letter-spacing:0;">v72</span>
     <span id="note-title">共有またはテキストを貼り付けて開始</span>
     <button id="btn-clear" title="クリア" style="display:none; background:transparent; border:1px solid rgba(255,255,255,0.2); color:#94a3b8; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; flex-shrink:0;">クリア</button>
   </div>
@@ -3410,9 +3410,22 @@ window.addEventListener('load', async () => {
   const srcUrl = urlParams.get('src');
   const srcTitle = urlParams.get('title') || '';
   if (srcUrl && srcUrl.startsWith('https://research.tailf4341f.ts.net/dlab-tts/')) {
+    // v72: LINE の中の画面では家のPC（Tailscale）へ取りに行けないので、Chrome（＝ホーム画面の ObsTTS アプリ）へ渡す
+    if (/ Line\//i.test(navigator.userAgent) && /Android/i.test(navigator.userAgent)) {
+      const u = new URL(location.href);
+      u.searchParams.delete('openExternalBrowser');
+      location.href = 'intent://' + u.host + u.pathname + u.search + '#Intent;scheme=https;package=com.android.chrome;end';
+      return;
+    }
+    // v72: Chrome は家のPC（Tailscale）へ取りに行く前に「ローカルネットワークへのアクセス」の許可を聞く。
+    //   許可を押すまで読み込みが止まるので、何をすればいいかを画面に出す。
+    const waitHint = setTimeout(() => {
+      showToast('初回だけ：画面に出る「許可」を押してください（家のPCから記事を読み込みます）', 15000);
+    }, 2500);
     try {
       showToast('記事を読み込んでいます...');
-      const resp = await fetch(srcUrl, { cache: 'no-store' });
+      const resp = await fetch(srcUrl, { cache: 'no-store', targetAddressSpace: 'local' });
+      clearTimeout(waitHint);
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const rawText = await resp.text();
       if (rawText && rawText.trim()) {
@@ -3421,8 +3434,9 @@ window.addEventListener('load', async () => {
         return;
       }
     } catch (e) {
+      clearTimeout(waitHint);
       console.error('dlab-tts src load error:', e);
-      showToast('読み込み失敗（Tailscale接続を確認してください）');
+      showToast('読み込み失敗：スマホの Tailscale がオンか、「ローカルネットワーク」の許可を確認してください', 8000);
     }
   }
   const data = await readAndClearShare();
